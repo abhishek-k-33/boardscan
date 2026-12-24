@@ -1,7 +1,10 @@
-python==3.11
-opencv-python==4.10.*
-numpy==1.26.*
-torch==2.3.*
-python-chess==1.10.*
-streamlit==1.35.*
-pytest==8.*
+# Python 3.11 or newer. On Linux without a GPU, install the small CPU build of
+# torch first (see README), otherwise pip downloads several GB of CUDA files.
+opencv-python-headless>=4.10,<6
+numpy>=1.26,<3
+torch>=2.3,<3
+chess>=1.10,<3
+streamlit>=1.69,<2
+pandas>=2.2
+pytest>=8
+matplotlib>=3.9  # only for scripts/make_diagrams.py

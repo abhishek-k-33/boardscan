@@ -1,5 +1,20 @@
 # BoardScan — Chess Position Digitiser (Photo → FEN → Evaluation)
 
+> **Status: being rebuilt.** The current version does not read boards reliably yet.
+> An earlier version of this page said "89%". That counted empty squares, and always
+> answering "empty" already scores 82%. The honest scores, on 75 computer-drawn boards
+> (`python scripts/score.py`):
+>
+> | Test | Squares right | Pieces right | Whole boards right |
+> |---|---|---|---|
+> | Flat board, exact corners given | 89.6% | 41.4% | 0 of 75 |
+> | Flat board, finds corners itself | 82.9% | 24.9% | 0 of 75 |
+> | Tilted board, finds corners itself | 84.0% | 17.5% | 0 of 75 |
+>
+> Even with perfect piece reading, the guess about which way the board faces is right on
+> only 26 of 75 boards; the app has a "Turn board around" box for that.
+> It has not been measured on real photos. The rebuild is described in [PLAN.md](PLAN.md).
+
 ## Overview
 
 BoardScan takes a single photograph of a physical chessboard from an arbitrary
@@ -24,8 +39,8 @@ CNN is used only for the 64-square piece-classification step.
 
 ## Tech Stack
 
-- python 3.11, opencv-python 4.10.*, numpy 1.26.*, torch 2.3.* (classifier only),
-  python-chess 1.10.*, streamlit 1.35.* (demo UI), pytest 8.*
+- Python 3.11 or newer, OpenCV, NumPy, PyTorch (classifier only), python-chess,
+  Streamlit (demo UI), pytest. Versions are in `requirements.txt`.
 - Stockfish binary (optional — app emits FEN-only mode if absent)
 
 ## Install
@@ -34,6 +49,8 @@ CNN is used only for the 64-square piece-classification step.
 git clone https://github.com/abhishek-k-33/boardscan.git
 cd boardscan
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+# Linux without a GPU: get the small CPU build of torch first (saves several GB)
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
@@ -71,6 +88,8 @@ pytest tests/ -v
 - `test_squares.py` — slicer determinism/bias, FEN label mapping, by-photo
   split integrity, CNN forward shape + 5MB budget.
 - `test_fen.py` — FEN round-trip, orientation flip/tie, illegal-position errors.
+- `test_score.py` — the scoring script cannot let empty squares hide wrong pieces.
+- `test_app.py` — runs the Streamlit app, uploads a board, expects a FEN.
 - `test_pipeline.py` — end-to-end exact-FEN smoke test + engine degraded mode.
 
 ## Screenshots
@@ -128,11 +147,8 @@ the editable 8×8 grid → copy the final FEN + engine eval.
 - [x] Phase 0 — 75 image/FEN pairs (`data/raw/`, validated with
   `scripts/validate_fen.py`; rendered-board dataset, see Data Sources below)
 - [x] Phase 1 — detection & rectification (classical CV, tested: 15/15 synthetic boards)
-- [x] Phase 2 — slicer + 13-class CNN (100% per-square on synthetic held-out;
-  89% on realistic rendered boards with GPU weights `models/piece_cnn.pt`;
-  CPU-only, 829KB; confusion matrix in `docs/confusion_matrix.png`).
-  Note: synthetic silhouettes are clean by design — re-measure on real Phase-0
-  photos via `python scripts/build_squares_dataset.py` + retrain.
+- [x] Phase 2 — slicer + 13-class CNN (829 KB, runs on a CPU). It is weak: see
+  the honest scores at the top.
 - [x] Phase 3 — FEN assembly + Stockfish wrapper (orientation inference with
   user-flip fallback, illegal-position errors via king counts, degraded
   FEN-only mode without binary; `main.py --classify` end-to-end; e2e exact-FEN

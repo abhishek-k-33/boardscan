@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.squares.labels import fen_to_grid
-from src.notation.fen import grid_to_fen, maybe_flip
+from src.notation.fen import castling_rights, grid_to_fen, maybe_flip, rotate_180
 
 STARTPOS = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
 
@@ -33,7 +33,9 @@ def test_two_white_kings_is_error_not_crash():
 
 def test_orientation_flips_rotated_board():
     grid = fen_to_grid(STARTPOS)
-    upside_down = [row[:] for row in reversed(grid)]  # white back rank on row 0
+    # Startpos seen from Black's chair: h1 is top-left, so White's king comes
+    # before the queen when reading left to right.
+    upside_down = fen_to_grid("RNBKQBNR/PPPPPPPP/8/8/8/8/pppppppp/rnbkqbnr")
     fixed, flipped, ambiguous = maybe_flip(upside_down)
     assert flipped and not ambiguous
     assert fixed == grid
@@ -50,3 +52,28 @@ def test_orientation_tie_is_ambiguous():
 def test_bad_inputs_rejected():
     assert not grid_to_fen([["empty"] * 8] * 7).ok
     assert not grid_to_fen(fen_to_grid(STARTPOS), side_to_move="x").ok
+
+
+def test_castling_uses_the_turned_board():
+    res = grid_to_fen(fen_to_grid("RNBKQBNR/PPPPPPPP/8/8/8/8/pppppppp/rnbkqbnr"))
+    assert res.flipped and res.fen == f"{STARTPOS} w KQkq - 0 1"
+
+
+def test_rotate_180_moves_a1_to_h8():
+    grid = [["empty"] * 8 for _ in range(8)]
+    grid[7][0] = "R"  # a1
+    turned = rotate_180(grid)
+    assert turned[0][7] == "R"
+    assert rotate_180(turned) == grid
+
+
+def test_castling_only_when_king_and_rook_are_home():
+    cases = {
+        STARTPOS: "KQkq",
+        "4k3/8/8/8/8/8/8/4K3": "-",          # no rooks
+        "r3k3/8/8/8/8/8/8/4K2R": "Kq",       # one side each
+        "r2k3r/8/8/8/8/8/8/R4K1R": "-",      # kings moved
+    }
+    for placement, expected in cases.items():
+        assert castling_rights(fen_to_grid(placement)) == expected
+        assert grid_to_fen(fen_to_grid(placement), auto_orient=False).fen.split()[2] == expected

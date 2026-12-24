@@ -16,7 +16,7 @@ import config
 from src.debug.overlay import draw_grid
 from src.detection.pipeline import detect_and_rectify_array
 from src.notation.engine import analyze
-from src.notation.fen import grid_to_fen
+from src.notation.fen import grid_to_fen, maybe_flip, rotate_180
 from src.squares.classifier import PieceClassifier
 from src.squares.labels import CLASS_TO_IDX
 from src.squares.slicer import slice_board
@@ -26,7 +26,7 @@ st.title("BoardScan — Photo → FEN → Eval")
 
 uploaded = st.file_uploader("Board photo", type=["jpg", "jpeg", "png"])
 side = st.radio("Side to move", ["w", "b"], horizontal=True)
-force_flip = st.checkbox("Flip board orientation (override auto-detect)")
+force_flip = st.checkbox("Turn board around")
 
 @st.cache_resource
 def get_classifier():
@@ -54,9 +54,9 @@ if uploaded is not None:
     st.success(f"Board found (method={res.method})")
 
     c1, c2, c3 = st.columns(3)
-    c1.image(bgr_to_rgb(photo), caption="Original", use_container_width=True)
-    c2.image(bgr_to_rgb(res.warped), caption="Rectified 800×800", use_container_width=True)
-    c3.image(bgr_to_rgb(draw_grid(res.warped)), caption="Square grid", use_container_width=True)
+    c1.image(bgr_to_rgb(photo), caption="Original", width="stretch")
+    c2.image(bgr_to_rgb(res.warped), caption="Rectified 800×800", width="stretch")
+    c3.image(bgr_to_rgb(draw_grid(res.warped)), caption="Square grid", width="stretch")
 
     st.subheader("1. Predicted position (edit any square, then re-run FEN below)")
     clf, clf_err = get_classifier()
@@ -67,7 +67,7 @@ if uploaded is not None:
         pred_grid = clf.predict_grid(slice_board(res.warped))
     files = [f"{chr(ord('a') + c)}" for c in range(8)]
     df = pd.DataFrame(pred_grid, columns=files)
-    edited = st.data_editor(df, use_container_width=True)
+    edited = st.data_editor(df, width="stretch")
     st.caption("Each cell: empty, P N B R Q K (white), p n b r q k (black)")
     # sanitise edits: unknown tokens revert to the prediction
     grid = []
@@ -83,18 +83,20 @@ if uploaded is not None:
         grid.append(row)
     if fixed:
         st.warning(f"{fixed} invalid cell(s) reverted to predictions.")
+    # Auto-detect guesses first; the checkbox always turns whatever it chose.
+    grid, flipped, ambiguous = maybe_flip(grid)
     if force_flip:
-        grid = [row[:] for row in reversed(grid)]
+        grid = rotate_180(grid)
 
     st.subheader("2. FEN + evaluation")
-    fr = grid_to_fen(grid, side_to_move=side, auto_orient=not force_flip)
+    fr = grid_to_fen(grid, side_to_move=side, auto_orient=False)
     if not fr.ok:
         st.error(f"Illegal position: {fr.error}")
         st.stop()
-    if fr.flipped:
+    if flipped and not force_flip:
         st.info("Orientation auto-flipped (white mass on rank 1).")
-    if fr.ambiguous:
-        st.warning("Orientation ambiguous — verify with the Flip checkbox.")
+    if ambiguous and not force_flip:
+        st.warning("Orientation ambiguous — check it, and tick the turn-board box if needed.")
     for w in fr.warnings:
         st.warning(w)
     st.code(fr.fen, language=None)  # code block ships a copy button

@@ -37,10 +37,27 @@ def orientation_score(grid: list[list[str]]) -> int:
             + sum(1 for c in grid[0] if _is_black(c)))
 
 
+def rotate_180(grid: list[list[str]]) -> list[list[str]]:
+    """Turn the board around, as seen from the other player's chair. Reversing
+    only the rows would give a mirror image and swap kings with queens."""
+    return [row[::-1] for row in reversed(grid)]
+
+
+def castling_rights(grid: list[list[str]]) -> str:
+    """Castling that is still possible: king and rook on their home squares.
+    One picture can't show whether they moved earlier, so this is an upper bound."""
+    rights = ""
+    for row, king, rook, letters in ((7, "K", "R", "KQ"), (0, "k", "r", "kq")):
+        if grid[row][4] == king:
+            rights += letters[0] if grid[row][7] == rook else ""
+            rights += letters[1] if grid[row][0] == rook else ""
+    return rights or "-"
+
+
 def maybe_flip(grid: list[list[str]]) -> tuple[list[list[str]], bool, bool]:
     """Return (grid, flipped, ambiguous) under the orientation heuristic."""
     straight = orientation_score(grid)
-    flipped_grid = [row[:] for row in reversed(grid)]
+    flipped_grid = rotate_180(grid)
     flipped = orientation_score(flipped_grid)
     if flipped > straight:
         return flipped_grid, True, False
@@ -74,8 +91,8 @@ def grid_to_fen(grid: list[list[str]], side_to_move: str = "w",
         if err:
             return FenResult(ok=False, error=err)
         placement = grid_to_placement(g)
-        # Castling / en-passant / clocks are unknowable from one photo.
-        fen = f"{placement} {side_to_move} KQkq - 0 1"
+        # En-passant and clocks are unknowable from one photo.
+        fen = f"{placement} {side_to_move} {castling_rights(g)} - 0 1"
         try:
             board = chess.Board(fen)  # syntax validation; never throws out
         except ValueError as e:
