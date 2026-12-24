@@ -58,6 +58,7 @@ SQUARE_VERTICAL_BIAS_PX = 25  # shift crop window upward: pieces are taller than
                               # their square, this keeps the piece head in frame
 MODEL_INPUT_SIZE = 96         # CNN input; 96px keeps crown/slit detail that 64px
                               # aliases away on realistic piece art (GAP keeps params flat)
+MODEL_BATCH = 8               # squares per pass: twice as fast on CPU as all 64 at once
 MODEL_NUM_CLASSES = 13        # 6 white + 6 black + empty
 MODEL_CHANNELS = (48, 96, 192)  # widened 2026-09: realistic piece art needs more
                                 # capacity than stylised silhouettes (~210k params)

@@ -35,5 +35,12 @@ class PieceClassifier:
 
     def predict_grid(self, crops: list[tuple[str, np.ndarray]]) -> list[list[str]]:
         """64 (square_name, crop) pairs in slice_board order -> 8x8 label grid."""
-        cells = [self.predict(c)[0] for _, c in crops]
+        size = config.MODEL_INPUT_SIZE
+        batch = np.stack([
+            cv2.cvtColor(cv2.resize(c, (size, size)), cv2.COLOR_BGR2RGB).transpose(2, 0, 1)
+            for _, c in crops]).astype(np.float32) / 255.0
+        with torch.no_grad():
+            best = torch.cat([self.net(part).argmax(1)
+                              for part in torch.from_numpy(batch).split(config.MODEL_BATCH)])
+        cells = [self.labels[int(i)] for i in best]
         return [cells[r * 8:(r + 1) * 8] for r in range(8)]

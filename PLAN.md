@@ -1,0 +1,63 @@
+# BoardScan 2: Plan
+
+Approved 2026-12-24.
+
+## Goal
+Give it a phone photo **or** a screenshot of a chessboard, and get the position
+(FEN) and a Stockfish evaluation. Squares it is unsure about are highlighted so
+you can fix them.
+
+## Where it started (measured, `python scripts/score.py`)
+75 flat, computer-drawn boards. Always answering "empty" already gets 82.2% of squares.
+
+| Test | Squares | Pieces | Whole boards |
+|---|---|---|---|
+| Flat, exact corners given | 89.6% | 41.4% | 0/75 |
+| Flat, own corners | 82.9% | 24.9% | 0/75 |
+| Tilted, exact corners given | 86.4% | 23.1% | 0/75 |
+| Tilted, own corners | 84.0% | 17.5% | 0/75 |
+
+## How it will work
+```
+image -> find 4 corners + "photo or screenshot?" -> flatten the board
+      -> photo reader OR screenshot reader (64 squares)
+      -> apply chess rules -> FEN -> Stockfish
+```
+- One small trained board finder for both kinds of image.
+- Two piece readers: real pieces stand up and lean into other squares, screenshot
+  pieces are flat.
+- Chess rules pick the most likely possible position (one king each, no pawns on
+  the first or last rank).
+- Board direction is a guess plus a "turn board around" button.
+
+## Tools
+PyTorch on Colab's free GPU for training, ONNX for running, our own generator for
+screenshots, Streamlit for the app, pytest + GitHub Actions for checks.
+
+## Milestones
+| # | Work | Done when |
+|---|---|---|
+| M0 | Fix install, board turning, castling; honest scoring script | Fresh install works, one command prints real scores |
+| M1 | Screenshot generator + reader | >=99% of pieces right on piece styles never seen in training |
+| M2 | Board finder for both kinds | Usable corners on >=95% of test images |
+| M3 | Photo reader | >=95% of pieces right on ChessReD test photos |
+| M4 | Better board direction, chess rules, "not sure" highlights | Whole-board score goes up, measured before and after |
+| M5 | App, README, guide, portfolio text | Works from start to finish |
+| M6 | Optional: live demo in the browser | Works on a phone from a link (decide after M5) |
+
+The percentages are targets, not promises. Each milestone is one branch and one PR.
+
+## Photo data
+[ChessReD](https://data.4tu.nl/datasets/99b5c721-280b-450b-b058-b2900b69a90f):
+10,800 real phone photos. We use the 2,078-photo part (4.7 GB) that also marks
+corners and pieces, with its own train/validation/test split by game. Licence:
+CC BY-NC-SA 4.0 (non-commercial), so we publish models trained on it under the
+same terms. The code stays MIT.
+
+## Risks
+| Risk | What we do |
+|---|---|
+| ChessReD seems to use one physical chess set, so the model may fail on others | Vary the training images. The owner has no chess set, so at M3 look for public photos of a different set, used only for testing. If none are usable, say so in the README |
+| Colab stops halfway | Save progress often so training can resume |
+| 4.7 GB is heavy for the PC | Keep it on Colab, only a small sample locally |
+| Scores look better than they are | Keep test games separate; always report pieces and whole boards |
