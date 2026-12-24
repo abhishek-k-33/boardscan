@@ -151,3 +151,8 @@ the editable 8×8 grid → copy the final FEN + engine eval.
 - [ChessReD](https://data.4tu.nl/datasets/99b5c721-280b-450b-b058-b2900b69a90f)
   (10,800 real smartphone photos + FEN annotations) recommended for future
   real-photo retraining.
+
+## License
+
+[MIT](LICENSE). The sample boards in `data/raw/` come from
+[honi05/chess-positions-cv](https://huggingface.co/datasets/honi05/chess-positions-cv), released under CC0 1.0.
