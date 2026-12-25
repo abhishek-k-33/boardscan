@@ -13,3 +13,5 @@ data/synth_squares/
 # Piece artwork is downloaded, never committed: scripts/get_piece_art.py
 data/pieces/
 runs/
+data/chessred/
+data/my_screenshots/

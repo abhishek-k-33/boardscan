@@ -3,7 +3,8 @@
 | File | Reads | Licence |
 |---|---|---|
 | `piece_cnn.pt` | photos (old, weak; will be replaced) | MIT |
-| `screenshot_reader.onnx` | screenshots cropped to the board | trained on the artwork below, see the note |
+| `screenshot_reader.onnx` | flat pieces (screens, print) on a board that is cut out | trained on the artwork below, see the note |
+| `board_finder.onnx` | nothing: it finds the board in any picture | **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): no commercial use**, see below |
 
 ## How `screenshot_reader.onnx` was trained
 
@@ -24,6 +25,26 @@ To train a new model with the current generator:
 pip install -r requirements-train.txt
 python scripts/get_piece_art.py
 python scripts/train_screenshots.py                       # --start <old last.pt> continues from older weights
+```
+
+## How `board_finder.onnx` was trained
+
+3,000 steps on a laptop CPU (45 minutes), on two kinds of pictures:
+
+- **Drawn web pages** and tilted "photos" of them (`src/finder/page.py`), with the piece
+  artwork listed below.
+- **1,442 real photos** from [ChessReD](https://data.4tu.nl/datasets/99b5c721-280b-450b-b058-b2900b69a90f)
+  (Chess Recognition Dataset, 4TU.ResearchData), licence
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The photos were
+  changed for training: shrunk, turned, recoloured, some with another background. Because of
+  that licence this model is shared under the same terms.
+
+```bash
+pip install -r requirements-train.txt
+python scripts/get_piece_art.py
+python scripts/shrink_photos.py     # says which files to download first (4.7 GB)
+python scripts/train_finder.py --steps 3000
+python scripts/score_finder.py --val
 ```
 
 ## Piece artwork used for training

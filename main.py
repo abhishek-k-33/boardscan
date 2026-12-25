@@ -3,8 +3,9 @@
 Usage:
     python main.py --input data/raw/001.jpg --output debug/warped.png --debug
     python main.py --synthetic --output debug/synth_warped.png --debug
-    python main.py --input data/raw/001.jpg --classify [--side-to-move b]
-    python main.py --input data/raw/001.jpg --screenshot    # picture shows only the board
+    python main.py --input data/raw/001.jpg --classify [--side-to-move b]   # any picture -> FEN
+
+Without --classify only the old edge-and-line detector runs, and --debug shows its steps.
 """
 import argparse
 import sys
@@ -30,9 +31,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--debug", action="store_true", help="dump every stage image to debug/")
     p.add_argument("--seed", type=int, default=0, help="synthetic board seed")
     p.add_argument("--classify", action="store_true",
-                   help="run slicer + CNN + FEN + engine on the warped board")
+                   help="find the board, read the pieces, print FEN and evaluation")
     p.add_argument("--screenshot", action="store_true",
-                   help="input is a screenshot cropped to the board: skip detection, use the screenshot reader")
+                   help="like --classify, but always treat the pieces as flat (screen or print)")
     p.add_argument("--side-to-move", type=str, default="w", choices=["w", "b"])
     return p.parse_args()
 
@@ -62,6 +63,13 @@ def report(grid: list[list[str]], side_to_move: str) -> int:
     return 0
 
 
+def save(board, output: str) -> None:
+    out = Path(output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out), board)
+    print(f"warped board -> {out}")
+
+
 def main() -> int:
     args = parse_args()
     if args.synthetic:
@@ -71,15 +79,20 @@ def main() -> int:
         if photo is None:
             print(f"ERROR: cannot read image: {args.input}", file=sys.stderr)
             return 1
-    if args.screenshot:
+    if args.classify or args.screenshot:
         try:
-            from src.screenshots.reader import DOUBT_MESSAGE, ScreenshotReader
-            reading = ScreenshotReader().read(photo)
+            from src.read import NO_BOARD, PictureReader
+            reading = PictureReader().read(photo, standing=False if args.screenshot else None)
         except Exception as e:
             print(f"READING FAILED: {e}", file=sys.stderr)
             return 3
-        if reading.doubtful:
-            print(f"warn: {DOUBT_MESSAGE}")
+        if reading is None:
+            print(f"FAILED: {NO_BOARD}", file=sys.stderr)
+            return 2
+        save(reading.board, args.output)
+        print(f"kind: {'real pieces' if reading.standing else 'screen or print'}")
+        for warning in reading.warnings:
+            print(f"warn: {warning}")
         return report(reading.grid, args.side_to_move)
     t0 = time.time()
     res = detect_and_rectify_array(photo, debug=args.debug)
@@ -87,20 +100,8 @@ def main() -> int:
     if not res.ok:
         print(f"FAILED ({dt:.2f}s): {res.error}", file=sys.stderr)
         return 2
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(out), res.warped)
+    save(res.warped, args.output)
     print(f"OK ({dt:.2f}s) method={res.method} corners={res.corners.reshape(-1).round(1).tolist()}")
-    print(f"warped board -> {out}")
-    if args.classify:
-        from src.squares.slicer import slice_board
-        from src.squares.classifier import PieceClassifier
-        try:
-            grid = PieceClassifier().predict_grid(slice_board(res.warped))
-        except Exception as e:
-            print(f"CLASSIFY FAILED: {e}", file=sys.stderr)
-            return 3
-        return report(grid, args.side_to_move)
     return 0
 
 
