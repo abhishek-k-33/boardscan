@@ -12,8 +12,7 @@ import config
 KINGS = tuple(config.CLASS_LABELS.index(k) for k in "Kk")
 PAWNS = tuple(config.CLASS_LABELS.index(p) for p in "Pp")
 DOUBTFUL = 0.93  # chosen on the TUNE styles: good crops average about 0.95 or more, bad ones 0.92 or less
-DOUBT_MESSAGE = ("The reader is unsure about this picture. Does it show only the board, "
-                 "right up to its edges? Check the squares.")
+DOUBT_MESSAGE = "The reader is unsure about this picture. Check every square."
 KING_POSSIBLE = 0.001  # below this chance on every square, accept a board without that king
 
 
@@ -48,7 +47,7 @@ class Reading:
 
     @property
     def doubtful(self) -> bool:
-        """True when the picture is probably not a board cropped to its edges."""
+        """True when this is probably not a sharp picture of a board, cut out along its edges."""
         return float(self.sure.mean()) < DOUBTFUL
 
 

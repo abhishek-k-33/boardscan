@@ -92,6 +92,12 @@ PIECE_ART_DIR = BASE_DIR / "data" / "pieces"
 SCREENSHOT_INPUT_SIZE = 512  # whole board, 64 px per square
 SCREENSHOT_MODEL = BASE_DIR / "models" / "screenshot_reader.onnx"
 
+# ---- Board finder ----
+CHESSRED_DIR = BASE_DIR / "data" / "chessred"
+FINDER_INPUT_SIZE = 256
+FINDER_CELL = 4  # the finder's answer maps are this many times smaller than its input
+FINDER_MODEL = BASE_DIR / "models" / "board_finder.onnx"
+
 # ---- Engine (Module 3) ----
 STOCKFISH_PATH = "/usr/games/stockfish"
 STOCKFISH_DEPTH = 15

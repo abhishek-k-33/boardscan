@@ -31,7 +31,7 @@ image -> find 4 corners + "photo or screenshot?" -> flatten the board
 - Board direction is a guess plus a "turn board around" button.
 
 ## Tools
-PyTorch for training (screenshots on the laptop CPU, photos on Colab's free GPU), ONNX for running, our own generator for
+PyTorch for training (board finder and screenshots on the laptop CPU; the photo reader maybe on Colab's free GPU), ONNX for running, our own generator for
 screenshots, Streamlit for the app, pytest + GitHub Actions for checks.
 
 ## Milestones
@@ -39,8 +39,8 @@ screenshots, Streamlit for the app, pytest + GitHub Actions for checks.
 |---|---|---|
 | M0 | Fix install, board turning, castling; honest scoring script | Fresh install works, one command prints real scores |
 | M1 | Screenshot generator + reader | >=99% of pieces right on piece styles never seen in training. **Done 2026-12-25: 99.1%** (one-time test, 10 styles; range 95.6% to 100%) |
-| M2 | Board finder for both kinds | Usable corners on >=95% of test images |
-| M3 | Photo reader | >=95% of pieces right on ChessReD test photos |
+| M2 | Board finder for both kinds | Usable corners on >=95% of test images. **Done 2026-12-25: 699 of 706** (real photos 306/306, screenshots 300/300, tilted photos of a screen 93/100) |
+| M3 | Photo reader, including boards seen from the side (quarter turns) | >=95% of pieces right on ChessReD test photos |
 | M4 | Chess rules + "not sure" highlights | Whole-board score goes up, measured before and after |
 | M5 | App, README, guide, portfolio text | Works from start to finish |
 | M6 | Optional: live demo in the browser | Works on a phone from a link (decide after M5) |
@@ -62,5 +62,5 @@ same terms. The code stays MIT.
 |---|---|
 | ChessReD seems to use one physical chess set, so the model may fail on others | Vary the training images. The owner has no chess set, so at M3 look for public photos of a different set, used only for testing. If none are usable, say so in the README |
 | Colab stops halfway | Save progress often so training can resume |
-| 4.7 GB is heavy for the PC | Keep it on Colab, only a small sample locally |
+| 4.7 GB is heavy for the PC | The owner agreed to download it; training uses half-size copies in power-saver mode |
 | Scores look better than they are | Keep test games separate; always report pieces and whole boards |

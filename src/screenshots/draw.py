@@ -113,9 +113,10 @@ def _overlay(canvas: np.ndarray, draw: Callable[[np.ndarray], None], strength: f
     canvas += (copy - canvas) * strength
 
 
-def draw_board(grid: np.ndarray, art: np.ndarray, rng: np.random.Generator,
-               vary_pieces: bool = False) -> np.ndarray:
-    """grid: 8x8 class numbers, row 0 = top -> BOARD_PX x BOARD_PX BGR picture."""
+def paint_board(grid: np.ndarray, art: np.ndarray, rng: np.random.Generator,
+                vary_pieces: bool = False) -> tuple[np.ndarray, int]:
+    """grid: 8x8 class numbers, row 0 = top -> (BGR picture as floats, square size).
+    The board has a plain frame around it, half a square wide."""
     cell = int(rng.integers(26, 105))
     pad = cell // 2
     size = 8 * cell
@@ -188,7 +189,15 @@ def draw_board(grid: np.ndarray, art: np.ndarray, rng: np.random.Generator,
         width = max(2, int(cell * rng.uniform(0.1, 0.2)))
         _overlay(canvas, lambda image: cv2.arrowedLine(image, a, b, colour, width, cv2.LINE_AA,
                                                        tipLength=0.15), rng.uniform(0.4, 0.8))
+    return canvas, cell
 
+
+def draw_board(grid: np.ndarray, art: np.ndarray, rng: np.random.Generator,
+               vary_pieces: bool = False) -> np.ndarray:
+    """grid: 8x8 class numbers, row 0 = top -> BOARD_PX x BOARD_PX BGR picture,
+    cut out along the board's edges, not quite exactly."""
+    canvas, cell = paint_board(grid, art, rng, vary_pieces)
+    pad, size = cell // 2, 8 * cell
     corners = np.float32([[0, 0], [size, 0], [size, size], [0, size]]) + pad
     corners += rng.uniform(-0.05, 0.05, (4, 2)).astype(np.float32) * cell
     target = np.float32([[0, 0], [BOARD_PX, 0], [BOARD_PX, BOARD_PX], [0, BOARD_PX]])
