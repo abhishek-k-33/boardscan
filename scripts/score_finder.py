@@ -29,7 +29,7 @@ from src.detection.pipeline import detect_and_rectify_array
 from src.finder.finder import BoardFinder
 from src.finder.geometry import OK_PHOTO, OK_SCREEN, corner_error
 from src.finder.page import draw_page, photograph
-from src.finder.photos import load_photo, photo_list
+from src.photos.data import load_photo, photo_list
 from src.read import SURE_ENOUGH
 from src.screenshots.draw import game_position, load_art
 from src.screenshots.styles import TEST, TUNE

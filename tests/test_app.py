@@ -27,13 +27,13 @@ def test_upload_gives_a_fen(kind):
     assert app.code[0].value.split()[0] == before[::-1]
 
 
-def test_old_reader_for_real_boards_comes_with_a_warning():
+def test_real_pieces_give_a_fen():
+    picture = sorted((ROOT / "tests" / "pictures").glob("*.jpg"))[0]
     app = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=60).run()
-    app.radio[0].set_value("Real board")
-    app.file_uploader[0].set_value(("002.jpg", (ROOT / "data/raw/002.jpg").read_bytes(), "image/jpeg"))
+    app.file_uploader[0].set_value((picture.name, picture.read_bytes(), "image/jpeg"))
     app.run()
-    assert not app.exception
-    assert any("often wrong" in w.value for w in app.warning)
+    assert not app.exception and not app.error
+    assert app.code[0].value.count("/") == 7
 
 
 def test_a_picture_without_a_board_gives_a_clear_message():

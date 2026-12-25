@@ -2,11 +2,12 @@
 
     python scripts/get_piece_art.py      # once
     python scripts/shrink_photos.py      # once, needs the ChessReD photos
+    python scripts/prepare_rendered.py   # once, needs the 3D pictures
     python scripts/train_finder.py       # stop any time, run again to continue
 
 Progress is saved in runs/finder/; the end result is models/board_finder.onnx. While it
-trains, it is watched on the TUNE piece styles and on the validation photos (three games
-that are not trained on). The test photos are only used by scripts/score_finder.py.
+trains, it is watched on the TUNE piece styles, on the validation photos (three games
+that are not trained on) and on 3D pictures that are kept out of the training. The test photos are only used by scripts/score_finder.py.
 """
 import argparse
 import sys
@@ -26,7 +27,8 @@ from src.finder.finder import FIRST_MARGIN, BoardFinder, square_view, view
 from src.finder.geometry import OK_PHOTO, OK_SCREEN, corner_error, move, unit_board
 from src.finder.model import FinderNet
 from src.finder.page import draw_page, photograph
-from src.finder.photos import load_photo, photo_list
+from src.photos.data import RENDERED_KEPT_OUT, load_photo, photo_list, rendered_list
+from src.photos.vary import new_background, new_colours
 from src.screenshots.draw import game_position, load_art, random_position
 from src.screenshots.styles import TRAIN, TUNE
 
@@ -69,48 +71,13 @@ def random_view(image: np.ndarray, corners: np.ndarray, real: bool,
     return view(image, matrix), move(corners, matrix)
 
 
-def new_background(photo: np.ndarray, corners: np.ndarray, other: np.ndarray,
-                   rng: np.random.Generator) -> np.ndarray:
-    """Swap the table: ChessReD has few tables, and the finder must not learn them."""
-    height, width = photo.shape[:2]
-    around = (corners - corners.mean(0)) * rng.uniform(1.25, 1.6) + corners.mean(0)
-    keep = np.zeros((height, width), np.uint8)
-    cv2.fillConvexPoly(keep, np.int32(around), 255)
-    keep = cv2.GaussianBlur(keep, (0, 0), rng.uniform(1, 6))[..., None].astype(np.float32) / 255
-    if rng.random() < 0.5:
-        other = rng.integers(0, 256, (int(rng.integers(2, 12)),) * 2 + (3,)).astype(np.uint8)
-    other = cv2.resize(other, (width, height), interpolation=cv2.INTER_LINEAR)
-    return (photo * keep + other * (1 - keep)).astype(np.uint8)
-
-
-def new_colours(photo: np.ndarray, corners: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Paint the board: ChessReD has only one, black and white with a white border."""
-    px, rim = 32, int(rng.uniform(0.3, 0.9) * 32)
-    side = 8 * px
-    small = cv2.warpPerspective(photo, cv2.getPerspectiveTransform(corners, unit_board(side)), (side, side))
-    checks = np.indices((8, 8)).sum(0) % 2
-    shades = np.median(small.reshape(8, px, 8, px, 3).mean(-1), axis=(1, 3))
-    if np.median(shades[checks == 1]) > np.median(shades[checks == 0]):
-        checks = 1 - checks  # now 1 = dark square
-    dark = np.kron(checks, np.ones((px, px))).astype(np.float32)
-    hue, light = rng.uniform(0.3, 1, 3), rng.uniform(0.65, 1)
-    tint = np.ones((side + 2 * rim,) * 2 + (3,), np.float32) * rng.uniform(0.15, 1, 3).astype(np.float32)
-    tint[rim:-rim, rim:-rim] = light * (0.6 + 0.4 * hue)
-    glow = np.zeros_like(tint)
-    glow[rim:-rim, rim:-rim] = dark[..., None] * hue * rng.uniform(20, 140)
-    size = photo.shape[1::-1]
-    matrix = cv2.getPerspectiveTransform(unit_board(side) + rim, corners)
-    tint = cv2.warpPerspective(tint, matrix, size, borderValue=(1, 1, 1))
-    glow = cv2.warpPerspective(glow, matrix, size)
-    return np.clip(photo * tint + glow * (1 - photo / 255), 0, 255).astype(np.uint8)
-
-
 class Views(Dataset):
     """View number i is always the same, so a stopped run can continue."""
 
     def __init__(self, first: int, count: int):
         self.first, self.count = first, count
         self.art, self.photos = load_art(TRAIN), photo_list("train")
+        self.rendered = rendered_list()[RENDERED_KEPT_OUT:]
 
     def __len__(self) -> int:
         return self.count
@@ -120,7 +87,8 @@ class Views(Dataset):
         rng = np.random.default_rng((1, self.first + i))
         real, empty = rng.random() < 0.45, False
         if real:
-            image, corners = load_photo(self.photos[rng.integers(len(self.photos))], half=True)
+            source = self.rendered if rng.random() < 0.35 else self.photos
+            image, corners = load_photo(source[rng.integers(len(source))], half=True)
             if rng.random() < 0.5:
                 image = new_colours(image, corners, rng)
             if rng.random() < 0.35:
@@ -171,11 +139,12 @@ class LiveFinder(BoardFinder):
             return [a.numpy() for a in self.net(torch.from_numpy(pictures))]
 
 
-def check(net: nn.Module, pages: list, photos: list[dict]) -> str:
+def check(net: nn.Module, pages: list, photos: list[dict], rendered: list[dict]) -> str:
     net.eval()
     finder, words = LiveFinder(net), []
     for name, limit, real, items in (("screens", OK_SCREEN, False, pages),
-                                     ("photos", OK_PHOTO, True, photos)):
+                                     ("photos", OK_PHOTO, True, photos),
+                                     ("3D", OK_PHOTO, True, rendered)):
         errors, kinds = [], 0
         for item in items:
             image, corners = load_photo(item) if real else item
@@ -231,7 +200,7 @@ def main() -> int:
 
     tune_art = load_art(TUNE)
     pages = [drawn(tune_art, TUNE, np.random.default_rng((0, i)), False) for i in range(100)]
-    photos = photo_list("val")[::3]
+    photos, rendered = photo_list("val")[::3], rendered_list()[:RENDERED_KEPT_OUT]
     loader = DataLoader(Views(step * args.batch, (args.steps - step) * args.batch), args.batch,
                         num_workers=args.workers)
     started, total, seen = time.time(), 0.0, 0
@@ -245,7 +214,7 @@ def main() -> int:
         plan.step()
         step, seen, total = step + 1, seen + 1, total + loss.item()
         if step % args.check_every == 0 or step == args.steps:
-            print(f"step {step}/{args.steps} loss {total / seen:.4f} | {check(net, pages, photos)} | "
+            print(f"step {step}/{args.steps} loss {total / seen:.4f} | {check(net, pages, photos, rendered)} | "
                   f"{time.time() - started:.0f}s", flush=True)
             total, seen = 0.0, 0
             part = saved.with_suffix(".part")

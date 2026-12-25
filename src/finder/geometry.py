@@ -34,9 +34,10 @@ def corner_error(found: np.ndarray, truth: np.ndarray) -> float:
                for k in range(4))
 
 
-def flatten(image: np.ndarray, corners: np.ndarray, size: int) -> np.ndarray:
-    """Cut the board out as a size x size picture."""
-    corners = clockwise(corners)
+def flatten(image: np.ndarray, corners: np.ndarray, size: int, sort: bool = True) -> np.ndarray:
+    """Cut the board out as a size x size picture. sort=False: the first corner given
+    becomes the top left, also when it isn't there in the picture."""
+    corners = clockwise(corners) if sort else np.float32(corners)
     longest = max(np.linalg.norm(corners - np.roll(corners, 1, axis=0), axis=1))
     if longest > 1.5 * size:  # shrink first, or fine lines and pieces turn jagged
         scale = size / longest
