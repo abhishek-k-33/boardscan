@@ -87,6 +87,11 @@ CLASSIFIER_WEIGHTS = BASE_DIR / "models" / "piece_cnn.pt"
 SQUARES_MANIFEST = BASE_DIR / "data" / "squares_manifest.csv"
 CONFUSION_MATRIX_PNG = BASE_DIR / "docs" / "confusion_matrix.png"
 
+# ---- Screenshot reader ----
+PIECE_ART_DIR = BASE_DIR / "data" / "pieces"
+SCREENSHOT_INPUT_SIZE = 512  # whole board, 64 px per square
+SCREENSHOT_MODEL = BASE_DIR / "models" / "screenshot_reader.onnx"
+
 # ---- Engine (Module 3) ----
 STOCKFISH_PATH = "/usr/games/stockfish"
 STOCKFISH_DEPTH = 15

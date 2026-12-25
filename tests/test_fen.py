@@ -59,6 +59,12 @@ def test_castling_uses_the_turned_board():
     assert res.flipped and res.fen == f"{STARTPOS} w KQkq - 0 1"
 
 
+def test_endgame_direction_is_guessed_from_pawns():
+    endgame = fen_to_grid("8/5kpp/8/8/8/8/PPK5/8")
+    assert maybe_flip(endgame)[0] == endgame
+    assert maybe_flip(rotate_180(endgame))[0] == endgame
+
+
 def test_rotate_180_moves_a1_to_h8():
     grid = [["empty"] * 8 for _ in range(8)]
     grid[7][0] = "R"  # a1

@@ -9,7 +9,8 @@ and "whole boards right" (all 64 squares correct) instead.
 Each set is scored twice: with the detector's own corners, and with the exact
 corners, which shows how much of the error comes from the piece reader alone.
 The table is scored before the board's direction is decided. The last line scores
-that step alone: given perfect piece reading, how often is the direction right?
+that step alone, on positions reached by random legal moves (data/raw holds random
+placements, which have no right direction to guess).
 
 Note: the current model was trained on some of these boards, so its scores here
 are, if anything, too kind.
@@ -30,11 +31,13 @@ sys.path.insert(0, str(ROOT))
 import config
 from src.detection.pipeline import detect_and_rectify_array
 from src.detection.rectify import order_corners
-from src.notation.fen import maybe_flip
+from src.notation.fen import maybe_flip, rotate_180
+from src.screenshots.draw import game_position
 from src.squares.labels import fen_to_grid
 from src.squares.slicer import slice_board
 
 CORNER_OK_PX = 10
+DIRECTION_BOARDS = 300  # each is tried from White's side and from Black's
 PHOTO_W, PHOTO_H = 1000, 900
 
 
@@ -147,9 +150,13 @@ def main() -> int:
     errors = [e for _, part in parts for e in part]
     good = sum(e <= CORNER_OK_PX for e in errors)
     print(f"\ntilted boards with all corners within {CORNER_OK_PX}px: {good}/{len(errors)}")
-    truths = [fen_to_grid(p.with_suffix(".fen").read_text()) for _, p in images]
-    kept = sum(maybe_flip(t)[0] == t for t in truths)
-    print(f"board direction right, given perfect piece reading: {kept}/{len(truths)}")
+    right = 0
+    for i in range(DIRECTION_BOARDS):
+        numbers = game_position(np.random.default_rng((9, i)))
+        truth = [[config.CLASS_LABELS[k] for k in row] for row in numbers]
+        right += maybe_flip(truth)[0] == truth
+        right += maybe_flip(rotate_180(truth))[0] == truth
+    print(f"board direction right, given perfect piece reading: {right}/{2 * DIRECTION_BOARDS}")
     return 0
 
 

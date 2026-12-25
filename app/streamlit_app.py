@@ -17,6 +17,7 @@ from src.debug.overlay import draw_grid
 from src.detection.pipeline import detect_and_rectify_array
 from src.notation.engine import analyze
 from src.notation.fen import grid_to_fen, maybe_flip, rotate_180
+from src.screenshots.reader import DOUBT_MESSAGE, ScreenshotReader
 from src.squares.classifier import PieceClassifier
 from src.squares.labels import CLASS_TO_IDX
 from src.squares.slicer import slice_board
@@ -24,16 +25,16 @@ from src.squares.slicer import slice_board
 st.set_page_config(page_title="BoardScan", layout="wide")
 st.title("BoardScan — Photo → FEN → Eval")
 
-uploaded = st.file_uploader("Board photo", type=["jpg", "jpeg", "png"])
+kind = st.radio("What kind of picture?", ["Screenshot", "Photo"], horizontal=True,
+                captions=["Cropped to just the board", "Old reader, not reliable yet"])
+uploaded = st.file_uploader("Board picture", type=["jpg", "jpeg", "png"])
 side = st.radio("Side to move", ["w", "b"], horizontal=True)
 force_flip = st.checkbox("Turn board around")
 
 @st.cache_resource
-def get_classifier():
-    try:
-        return PieceClassifier(), ""
-    except Exception as e:
-        return None, str(e)
+def get_reader(kind: str):
+    # Errors are not caught here: Streamlit would remember them after the file is fixed.
+    return ScreenshotReader() if kind == "Screenshot" else PieceClassifier()
 
 
 def bgr_to_rgb(img):
@@ -46,25 +47,37 @@ if uploaded is not None:
     if photo is None:
         st.error("Could not decode image.")
         st.stop()
-    with st.spinner("Detecting board…"):
-        res = detect_and_rectify_array(photo, debug=False)
-    if not res.ok:
-        st.error(f"Board detection failed: {res.error}")
-        st.stop()
-    st.success(f"Board found (method={res.method})")
+    if kind == "Screenshot":
+        board = photo  # finding the board inside a bigger screenshot comes in M2
+    else:
+        with st.spinner("Detecting board…"):
+            res = detect_and_rectify_array(photo, debug=False)
+        if not res.ok:
+            st.error(f"Board detection failed: {res.error}")
+            st.stop()
+        st.success(f"Board found (method={res.method})")
+        board = res.warped
+    flat = cv2.resize(board, (config.WARP_SIZE, config.WARP_SIZE))
 
     c1, c2, c3 = st.columns(3)
     c1.image(bgr_to_rgb(photo), caption="Original", width="stretch")
-    c2.image(bgr_to_rgb(res.warped), caption="Rectified 800×800", width="stretch")
-    c3.image(bgr_to_rgb(draw_grid(res.warped)), caption="Square grid", width="stretch")
+    c2.image(bgr_to_rgb(flat), caption="Board", width="stretch")
+    c3.image(bgr_to_rgb(draw_grid(flat)), caption="Square grid", width="stretch")
 
     st.subheader("1. Predicted position (edit any square, then re-run FEN below)")
-    clf, clf_err = get_classifier()
-    if clf is None:
-        st.error(f"Classifier unavailable: {clf_err}")
+    try:
+        reader = get_reader(kind)
+    except Exception as e:
+        st.error(f"Piece reader unavailable: {e}")
         st.stop()
     with st.spinner("Classifying squares…"):
-        pred_grid = clf.predict_grid(slice_board(res.warped))
+        if kind == "Screenshot":
+            reading = reader.read(board)
+            pred_grid = reading.grid
+            if reading.doubtful:
+                st.warning(DOUBT_MESSAGE)
+        else:
+            pred_grid = reader.predict_grid(slice_board(board))
     files = [f"{chr(ord('a') + c)}" for c in range(8)]
     df = pd.DataFrame(pred_grid, columns=files)
     edited = st.data_editor(df, width="stretch")
@@ -110,5 +123,6 @@ if uploaded is not None:
         st.metric("Eval (White POV)", f"{er.score_cp} cp{mate}")
         st.write(f"Best move: `{er.best_move}` — PV: `{' '.join(er.pv[:6])}`")
 else:
-    st.info("Upload a board photo to start. No photo? Generate a test one:\n"
-            "`python scripts/synthetic_board.py` (empty boards for detection testing).")
+    st.info("Upload a picture of a chessboard to start. Nothing at hand? "
+            "Try one of the boards in `data/raw/`. Their positions are random, so the app "
+            "can't tell which side is White's: tick \"Turn board around\" if needed.")
