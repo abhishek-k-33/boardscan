@@ -94,9 +94,16 @@ SCREENSHOT_MODEL = BASE_DIR / "models" / "screenshot_reader.onnx"
 
 # ---- Board finder ----
 CHESSRED_DIR = BASE_DIR / "data" / "chessred"
+RENDERED_DIR = BASE_DIR / "data" / "rendered"
+FENIT_DIR = BASE_DIR / "data" / "fenit"
 FINDER_INPUT_SIZE = 256
 FINDER_CELL = 4  # the finder's answer maps are this many times smaller than its input
 FINDER_MODEL = BASE_DIR / "models" / "board_finder.onnx"
+
+# ---- Photo reader (real pieces) ----
+PHOTO_ROOM = 2             # squares around the board in the flattened picture
+PHOTO_SQUARE = 64          # pixels per square
+PHOTO_MODEL = BASE_DIR / "models" / "photo_reader.onnx"
 
 # ---- Engine (Module 3) ----
 STOCKFISH_PATH = "/usr/games/stockfish"

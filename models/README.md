@@ -2,7 +2,8 @@
 
 | File | Reads | Licence |
 |---|---|---|
-| `piece_cnn.pt` | photos (old, weak; will be replaced) | MIT |
+| `piece_cnn.pt` | the first version, weak; the app no longer uses it | MIT |
+| `photo_reader.onnx` | real pieces in a photo, once the four corners are known | **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): no commercial use**, see below |
 | `screenshot_reader.onnx` | flat pieces (screens, print) on a board that is cut out | trained on the artwork below, see the note |
 | `board_finder.onnx` | nothing: it finds the board in any picture | **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): no commercial use**, see below |
 
@@ -29,7 +30,8 @@ python scripts/train_screenshots.py                       # --start <old last.pt
 
 ## How `board_finder.onnx` was trained
 
-3,000 steps on a laptop CPU (45 minutes), on two kinds of pictures:
+In two rounds on a laptop CPU: 3,000 steps (45 minutes), then 1,000 more steps that added the
+3D pictures, because the finder took a wooden 3D board for a flat one. Three kinds of pictures:
 
 - **Drawn web pages** and tilted "photos" of them (`src/finder/page.py`), with the piece
   artwork listed below.
@@ -38,13 +40,36 @@ python scripts/train_screenshots.py                       # --start <old last.pt
   [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The photos were
   changed for training: shrunk, turned, recoloured, some with another background. Because of
   that licence this model is shared under the same terms.
+- **400 3D pictures** (second round only) by Georg Wölflein and Ognjen Arandjelović,
+  [osf.io/xf3ka](https://osf.io/xf3ka/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+  changed in the same way. 88 others were kept out, to check the result.
 
 ```bash
 pip install -r requirements-train.txt
 python scripts/get_piece_art.py
 python scripts/shrink_photos.py     # says which files to download first (4.7 GB)
+python scripts/prepare_rendered.py  # the 3D pictures; says which files to download first
 python scripts/train_finder.py --steps 3000
+python scripts/train_finder.py --start <last.pt of round 1> --steps 1000 --lr 1.5e-3
 python scripts/score_finder.py --val
+```
+
+The script now always mixes in 3D pictures. Round 1 was trained before that, so this exact file
+can't be made again.
+
+## How `photo_reader.onnx` was trained
+
+3,000 steps on a laptop CPU (51 minutes). Each step looks at 8 photos and 16 squares from
+each. A quarter of the photos are the 3D pictures above, the rest are the 1,442 ChessReD
+training photos. The photos were changed for training: other light, other colours, some
+mirrored, corners moved a little.
+
+```bash
+pip install -r requirements-train.txt
+python scripts/shrink_photos.py
+python scripts/prepare_rendered.py
+python scripts/train_photos.py --steps 3000
+python scripts/score_photos.py --set val
 ```
 
 ## Piece artwork used for training

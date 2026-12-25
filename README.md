@@ -1,8 +1,8 @@
 # BoardScan — Chess Position Digitiser (Photo → FEN → Evaluation)
 
-> **Status: being rebuilt.** Finding the board works in screenshots and photos. Reading the
-> pieces works for **screenshots**. For **real pieces** it does not yet: that part is still
-> the old version. The plan is in [PLAN.md](PLAN.md).
+> **Status: being rebuilt.** Screenshots work. Photos of a real board work well for **the one
+> chess set it learned from, and badly for others**: on photos of another set, the app got
+> only 9% of the pieces right. That is the next thing to fix. The plan is in [PLAN.md](PLAN.md).
 
 ## How good is it?
 
@@ -15,16 +15,38 @@ result: always answering "empty" already gets 82%.)
 |---|---|---|
 | Photos of a real board (ChessReD test photos) | **306 of 306** | 0 of 306 |
 | Full screenshots, drawn by our program | **300 of 300** | 13 of 300 |
-| Tilted photos of a screen, drawn by our program | 93 of 100 | 1 of 100 |
+| Tilted photos of a screen, drawn by our program | 94 of 100 | 1 of 100 |
+| Photos of **another** real board (Fenit, 226 photos) | **135 of 226** | not measured |
 
 - "Usable" means that the worst corner is at most a tenth of a square off (a quarter of a
-  square for real photos). These limits were set before training, and this test was run once.
+  square for real photos). These limits were set before training.
+- The first three rows are the **second use** of this test: the finder was trained a bit
+  more after the first one. The first time it was 306, 300 and 93.
 - The 306 photos come from three games that were not trained on, but they show the **same
-  board, pieces and table** as the training photos. Other boards are not tested yet.
-- Of 120 pages whose board was painted over, 1 still gave a "board". Some of these pages
-  contain a tiny decorative board.
-- The finder does not know which side is White's. A real board photographed from the side
-  comes out turned by a quarter, which the app can't fix yet.
+  board, pieces and table** as the training photos. The Fenit row shows how much that matters.
+- On 120 practice pages whose board was painted over, it still found a "board" 2 times.
+
+**Reading real pieces in photos** (`python scripts/score_photos.py --set test`, `--set fenit`)
+
+| Test | | Pieces right | Whole boards right |
+|---|---|---|---|
+| Same set as in training, new games (ChessReD, 306 photos) | whole app | **98.0%** | **235 of 306** |
+| Another set, never trained on (Fenit, 226 photos) | exact corners given | 77.9% | 33 of 226 |
+| | whole app | **8.7%** | **7 of 226** |
+
+- Both tests were run once, after all training was finished.
+- Why the whole app fails on the other set: it finds the board in 135 of 226 photos, and
+  sees real pieces in only 18. It takes most others for a screen or a print. Choosing "Real
+  board" in the app avoids that second mistake, but not the wrong corners.
+- With exact corners, the most common mistake there is a black pawn read as a rook.
+- The app does not warn often enough: on the ChessReD photos it warned 10 times, but 71 boards
+  had a mistake. Always check the board before you use the FEN.
+- A board photographed from the side is turned the right way by the colours of its squares.
+  No ChessReD photo was read from the wrong side.
+- When the camera is almost straight above the board, its position is harder to work out.
+- Fenit has 491 photos. We used the 306 that show exactly one board, one king per side and
+  boxes that fit the board. For 226 of them the file name confirms the labels; those are in
+  the table. The other 80, with unconfirmed labels: 66.7% with exact corners, 10.5% whole app.
 
 **Reading flat pieces, board already cut out** (`python scripts/score_screenshots.py`)
 
@@ -41,7 +63,7 @@ result: always answering "empty" already gets 82%.)
 - The 75 boards helped us find weak spots during training, so they are not a fully
   independent test.
 
-**The old version, still used for real pieces** (`python scripts/score.py`, on the same 75 drawn boards)
+**The first version, no longer used by the app** (`python scripts/score.py`, on the same 75 drawn boards)
 
 | Test | Pieces right | Whole boards right |
 |---|---|---|
@@ -61,9 +83,11 @@ BoardScan turns a picture of a chessboard into the position in Forsyth–Edwards
    or real. Then the corners are snapped onto the points where four squares meet, which
    makes them exact.
 2. **Read the pieces.** For flat pieces, a second network looks at the whole board at once
-   and names all 64 squares. Simple chess rules fix impossible answers: one king per side,
-   no pawns on the first or last rank. Real pieces still go to the old small CNN, one square
-   at a time.
+   and names all 64 squares. For real pieces, a third network looks at one square at a time.
+   The app works out from the four corners where the camera was, and cuts out each piece
+   standing upright, so a tall king is not cut off or laid flat. The colours of the squares
+   say whether the board was photographed from the side. At the end, simple chess rules fix
+   impossible answers: one king per side, no pawns on the first or last rank.
 3. **FEN and evaluation** with Stockfish. The app warns you when it is unsure.
 
 The first version of the board finder (grayscale → CLAHE → bilateral filter → Canny →
@@ -73,9 +97,10 @@ probabilistic Hough → line clustering → corners → homography) is still in 
 
 - **Board finder**: any picture → four corners (`src/finder/`).
 - **Screenshot reader**: board picture → 8×8 label grid (`src/screenshots/`).
+- **Photo reader**: photo + four corners → 8×8 label grid (`src/photos/`).
 - **Module 1 (first version) — Board Detection & Rectification**: arbitrary-perspective photo →
   800×800 top-down warped board.
-- **Module 2 — Square Segmentation & Piece Classification**: rectified board →
+- **Module 2 (first version) — Square Segmentation & Piece Classification**: rectified board →
   8×8 label grid, 13 classes (6 white + 6 black + empty).
 - **Module 3 — FEN Assembly & Engine Analysis**: label grid → FEN string,
   centipawn eval + best move via Stockfish, graceful degraded mode without it.
@@ -86,8 +111,8 @@ probabilistic Hough → line clustering → corners → homography) is still in 
 
 ## Tech Stack
 
-- Python 3.11 or newer, OpenCV, NumPy, ONNX Runtime (board finder, screenshot reader),
-  PyTorch (old photo classifier, training), python-chess, Streamlit (demo UI), pytest. Versions are in `requirements.txt`.
+- Python 3.11 or newer, OpenCV, NumPy, ONNX Runtime (runs the three models),
+  PyTorch (training and the first piece classifier), python-chess, Streamlit (demo UI), pytest. Versions are in `requirements.txt`.
 - Stockfish binary (optional — app emits FEN-only mode if absent)
 
 ## Install
@@ -151,7 +176,9 @@ pytest tests/ -v
   shipped screenshot reader on `data/raw/`.
 - `test_finder.py`, `test_read.py` — finding boards inside pages, exact corners at every
   angle, "no board" answers.
-- `test_app.py` — runs the Streamlit app, uploads a board, expects a FEN.
+- `test_photos.py` — camera position, upright cut-outs, boards seen from the side, and the
+  shipped photo reader on three pictures in `tests/pictures/`.
+- `test_app.py` — runs the Streamlit app, uploads a flat and a real board, expects a FEN.
 - `test_pipeline.py` — end-to-end exact-FEN smoke test + engine degraded mode.
 
 ## Screenshots
@@ -177,7 +204,8 @@ boardscan/
 │   ├── squares/    slicer.py labels.py classifier.py
 │   ├── model/      architecture.py dataset.py train.py
 │   ├── read.py     picture -> board -> pieces
-│   ├── finder/     page.py photos.py model.py finder.py snap.py geometry.py
+│   ├── finder/     page.py model.py finder.py snap.py geometry.py
+│   ├── photos/     data.py vary.py pieces.py model.py reader.py
 │   ├── screenshots/  draw.py invent.py styles.py model.py reader.py
 │   ├── notation/   fen.py engine.py
 │   └── debug/      overlay.py
@@ -186,9 +214,9 @@ boardscan/
 ├── tests/  scripts/  data/raw  data/squares  docs/  debug/
 ```
 
-Training the board finder and the screenshot reader is described in [models/README.md](models/README.md).
+Training the board finder and both piece readers is described in [models/README.md](models/README.md).
 
-Retrain the photo classifier any time (regenerates weights + confusion matrix):
+Retrain the first piece classifier (the app no longer uses it):
 
 ```bash
 python scripts/render_synthetic_squares.py --per-class 300
@@ -210,7 +238,9 @@ the final FEN + engine eval.
 (regenerate with `python scripts/make_diagrams.py`), plus the trained
 `confusion_matrix.png`.
 
-## Status
+## Status of the first version
+
+This is the course project as it was handed in. The rebuild is in [PLAN.md](PLAN.md).
 
 - [x] Phase 0 — 75 image/FEN pairs (`data/raw/`, validated with
   `scripts/validate_fen.py`; rendered-board dataset, see Data Sources below)
@@ -221,8 +251,6 @@ the final FEN + engine eval.
   user-flip fallback, illegal-position errors via king counts, degraded
   FEN-only mode without binary; `main.py --classify` end-to-end; e2e exact-FEN
   smoke test on synthetic positions).
-  Note: `--classify` on bare synthetic boards underperforms (train/serve
-  background skew) — retraining on real sliced squares closes it.
 - [x] Phase 4 — Streamlit UI (upload, stage views, editable grid, FEN+eval),
   UML/architecture diagrams in `docs/`, debug overlay layer.
 
@@ -237,11 +265,17 @@ the final FEN + engine eval.
   training are in [models/README.md](models/README.md).
 - [ChessReD](https://data.4tu.nl/datasets/99b5c721-280b-450b-b058-b2900b69a90f)
   (Chess Recognition Dataset, CC BY-NC-SA 4.0): real phone photos with marked corners and
-  pieces. The 2,078-photo part is used to train and test the board finder. Not in this repo.
+  pieces. The 2,078-photo part is used to train and test the board finder and the photo
+  reader. Not in this repo.
+- [3D pictures of chess boards](https://osf.io/xf3ka/) by Georg Wölflein and Ognjen
+  Arandjelović (CC BY 4.0): 488 of them are used for training. Three are in
+  `tests/pictures/`.
+- [Fenit](https://data.mendeley.com/datasets/wpp9xnbcp6/1) by Harjanto, Oei and Susanto,
+  Binus University (CC BY 4.0): photos of other chess boards, used **only for testing**. Not in this repo.
 
 ## License
 
 The code is [MIT](LICENSE). The trained models have their own terms, see
-[models/README.md](models/README.md). In particular, `models/board_finder.onnx` learned from
-ChessReD photos and is **CC BY-NC-SA 4.0: no commercial use**. The sample boards in `data/raw/` come from
+[models/README.md](models/README.md). In particular, `models/board_finder.onnx` and
+`models/photo_reader.onnx` learned from ChessReD photos and are **CC BY-NC-SA 4.0: no commercial use**. The sample boards in `data/raw/` come from
 [honi05/chess-positions-cv](https://huggingface.co/datasets/honi05/chess-positions-cv), released under CC0 1.0.
