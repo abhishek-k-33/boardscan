@@ -1,0 +1,4 @@
+# Only needed to train models or redraw the test boards, on top of requirements.txt
+resvg-py>=0.6
+onnx>=1.17
+onnxscript>=0.5

@@ -37,3 +37,4 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r requirements.txt
       - run: python scripts/score.py
+      - run: python scripts/score_screenshots.py --repo-only

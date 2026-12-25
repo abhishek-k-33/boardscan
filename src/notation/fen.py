@@ -1,9 +1,8 @@
 """Phase 3a: 8x8 label grid -> validated FEN.
 
-Orientation: the slicer assumes warped row 0 = rank 8. infer_orientation()
-scores that assumption (white mass on row 7 + black mass on row 0) against the
-flipped one; ties are reported ambiguous and left unflipped for the user to
-correct (manual flip in the UI).
+Orientation: a picture can show the board from White's or Black's side.
+orientation_score() guesses which; weak guesses are reported as ambiguous so the
+user can check and turn the board by hand.
 """
 from dataclasses import dataclass, field
 
@@ -23,6 +22,9 @@ class FenResult:
     error: str = ""
 
 
+ORIENTATION_UNSURE = 8  # weaker evidence than this is reported as ambiguous
+
+
 def _is_white(cell: str) -> bool:
     return cell != "empty" and cell.isupper()
 
@@ -31,10 +33,17 @@ def _is_black(cell: str) -> bool:
     return cell != "empty" and cell.islower()
 
 
-def orientation_score(grid: list[list[str]]) -> int:
-    """Plausibility of 'row 0 = rank 8': white on row 7, black on row 0."""
-    return (sum(1 for c in grid[7] if _is_white(c))
-            + sum(1 for c in grid[0] if _is_black(c)))
+def orientation_score(grid: list[list[str]]) -> float:
+    """Above 0: White plays from the bottom, as in a normal diagram. Below 0: from the
+    top. White's pieces tend to stand low and Black's high; pawns count double
+    because they can't go back."""
+    score = 0.0
+    for r, row in enumerate(grid):
+        for cell in row:
+            if cell != "empty":
+                weight = 2 if cell in "Pp" else 1
+                score += (r - 3.5) * weight * (1 if _is_white(cell) else -1)
+    return score
 
 
 def rotate_180(grid: list[list[str]]) -> list[list[str]]:
@@ -55,15 +64,12 @@ def castling_rights(grid: list[list[str]]) -> str:
 
 
 def maybe_flip(grid: list[list[str]]) -> tuple[list[list[str]], bool, bool]:
-    """Return (grid, flipped, ambiguous) under the orientation heuristic."""
-    straight = orientation_score(grid)
-    flipped_grid = rotate_180(grid)
-    flipped = orientation_score(flipped_grid)
-    if flipped > straight:
-        return flipped_grid, True, False
-    if flipped == straight:
-        return grid, False, True
-    return grid, False, False
+    """Return (grid, flipped, ambiguous): turned around if White seems to play from the top."""
+    score = orientation_score(grid)
+    ambiguous = abs(score) < ORIENTATION_UNSURE
+    if score < 0:
+        return rotate_180(grid), True, ambiguous
+    return grid, False, ambiguous
 
 
 def _king_errors(grid: list[list[str]]) -> tuple[str, list]:

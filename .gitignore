@@ -9,3 +9,7 @@ data/synth_squares/
 #   python scripts/render_synthetic_squares.py && python src/model/train.py
 
 .venv/
+
+# Piece artwork is downloaded, never committed: scripts/get_piece_art.py
+data/pieces/
+runs/

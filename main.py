@@ -4,6 +4,7 @@ Usage:
     python main.py --input data/raw/001.jpg --output debug/warped.png --debug
     python main.py --synthetic --output debug/synth_warped.png --debug
     python main.py --input data/raw/001.jpg --classify [--side-to-move b]
+    python main.py --input data/raw/001.jpg --screenshot    # picture shows only the board
 """
 import argparse
 import sys
@@ -30,8 +31,35 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=0, help="synthetic board seed")
     p.add_argument("--classify", action="store_true",
                    help="run slicer + CNN + FEN + engine on the warped board")
+    p.add_argument("--screenshot", action="store_true",
+                   help="input is a screenshot cropped to the board: skip detection, use the screenshot reader")
     p.add_argument("--side-to-move", type=str, default="w", choices=["w", "b"])
     return p.parse_args()
+
+
+def report(grid: list[list[str]], side_to_move: str) -> int:
+    """Print the FEN and the engine's view of an 8x8 grid."""
+    from src.notation.engine import analyze
+    from src.notation.fen import grid_to_fen
+    fr = grid_to_fen(grid, side_to_move=side_to_move)
+    if not fr.ok:
+        print(f"FEN FAILED: {fr.error}", file=sys.stderr)
+        return 4
+    print(f"FEN: {fr.fen}"
+          + (f" [flipped]" if fr.flipped else "")
+          + (f" [ambiguous orientation — verify]" if fr.ambiguous else ""))
+    for w in fr.warnings:
+        print(f"warn: {w}")
+    er = analyze(fr.fen)
+    if er.degraded:
+        print(f"engine: {er.error}")
+    elif not er.ok:
+        print(f"engine FAILED: {er.error}", file=sys.stderr)
+        return 5
+    else:
+        mate = f" mate {er.mate_in}" if er.mate_in else ""
+        print(f"eval: {er.score_cp}cp{mate} best={er.best_move} pv={' '.join(er.pv[:5])}")
+    return 0
 
 
 def main() -> int:
@@ -43,6 +71,16 @@ def main() -> int:
         if photo is None:
             print(f"ERROR: cannot read image: {args.input}", file=sys.stderr)
             return 1
+    if args.screenshot:
+        try:
+            from src.screenshots.reader import DOUBT_MESSAGE, ScreenshotReader
+            reading = ScreenshotReader().read(photo)
+        except Exception as e:
+            print(f"READING FAILED: {e}", file=sys.stderr)
+            return 3
+        if reading.doubtful:
+            print(f"warn: {DOUBT_MESSAGE}")
+        return report(reading.grid, args.side_to_move)
     t0 = time.time()
     res = detect_and_rectify_array(photo, debug=args.debug)
     dt = time.time() - t0
@@ -57,31 +95,12 @@ def main() -> int:
     if args.classify:
         from src.squares.slicer import slice_board
         from src.squares.classifier import PieceClassifier
-        from src.notation.fen import grid_to_fen
-        from src.notation.engine import analyze
         try:
             grid = PieceClassifier().predict_grid(slice_board(res.warped))
         except Exception as e:
             print(f"CLASSIFY FAILED: {e}", file=sys.stderr)
             return 3
-        fr = grid_to_fen(grid, side_to_move=args.side_to_move)
-        if not fr.ok:
-            print(f"FEN FAILED: {fr.error}", file=sys.stderr)
-            return 4
-        print(f"FEN: {fr.fen}"
-              + (f" [flipped]" if fr.flipped else "")
-              + (f" [ambiguous orientation — verify]" if fr.ambiguous else ""))
-        for w in fr.warnings:
-            print(f"warn: {w}")
-        er = analyze(fr.fen)
-        if er.degraded:
-            print(f"engine: {er.error}")
-        elif not er.ok:
-            print(f"engine FAILED: {er.error}", file=sys.stderr)
-            return 5
-        else:
-            mate = f" mate {er.mate_in}" if er.mate_in else ""
-            print(f"eval: {er.score_cp}cp{mate} best={er.best_move} pv={' '.join(er.pv[:5])}")
+        return report(grid, args.side_to_move)
     return 0
 
 
