@@ -43,3 +43,14 @@ def test_a_picture_without_a_board_gives_a_clear_message():
     app.run()
     assert not app.exception and not app.code
     assert "No chessboard found" in app.error[0].value
+
+
+def test_the_app_says_which_squares_to_check(monkeypatch):
+    import src.read
+    for limit, message in ((1.1, "Please check 64 squares"), (0.0, "sure about every square")):
+        monkeypatch.setattr(src.read, "CHECK_BELOW", limit)
+        app = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=60).run()
+        app.file_uploader[0].set_value(("002.jpg", (ROOT / "data" / "raw" / "002.jpg").read_bytes(), "image/jpeg"))
+        app.run()
+        assert not app.exception
+        assert any(message in m.value for m in [*app.warning, *app.success])

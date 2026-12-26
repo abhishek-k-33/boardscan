@@ -45,10 +45,23 @@ result: always answering "empty" already gets 82%.)
   the table. The other 80, with unconfirmed labels, are much worse: **61.0%**, 1 whole board, and
   the board was found in 54. The most common mistake there is a white piece read as black.
 - The most common mistake in the 226 is a white pawn read as a bishop.
-- The app does not warn often enough: on the 226 photos it warned 30 times, but 129 boards had
-  a mistake. Always check the board before you use the FEN.
 - A board photographed from the side is turned the right way by the colours of its squares.
   No photo in these tests was read from the wrong side.
+
+**Finding the mistakes.** The app marks every square it isn't sure about. This is what you get
+when a person corrects only the marked squares:
+
+| Test (same photos as above) | Whole boards right | After checking the marks | Marks per board |
+|---|---|---|---|
+| Same set as in training (ChessReD, 306 photos) | 293 | **306 of 306** | 0.7 |
+| Another set (Fenit, 226 photos) | 97 | **208 of 226** | 5.7 |
+| Fenit, unconfirmed labels (80 photos) | 1 | 22 of 80 | 10.5 |
+
+- Every board with a mistake had at least one mark. But not every mistake is marked, so take a
+  quick look at the other squares too.
+- The limit (less than 90% sure) was chosen on practice pictures, not on these photos.
+- On 200 practice screenshots, right boards went from 173 to 188. There the marks catch only
+  about half of the mistakes: pieces that are missed completely are usually not marked.
 
 **Many different chess sets** (`python scripts/score_other_sets.py --get`)
 
@@ -104,7 +117,7 @@ BoardScan turns a picture of a chessboard into the position in Forsyth–Edwards
    standing upright, so a tall king is not cut off or laid flat. The colours of the squares
    say whether the board was photographed from the side. At the end, simple chess rules fix
    impossible answers: one king per side, no pawns on the first or last rank.
-3. **FEN and evaluation** with Stockfish. The app warns you when it is unsure.
+3. **FEN and evaluation** with Stockfish. The app marks the squares it is unsure about in orange.
 
 The first version of the board finder (grayscale → CLAHE → bilateral filter → Canny →
 probabilistic Hough → line clustering → corners → homography) is still in `src/detection/`.
@@ -245,7 +258,8 @@ python src/model/train.py --epochs 20
 streamlit run app/streamlit_app.py
 ```
 
-Upload a picture → see the board it found → fix any square in the editable 8×8 grid → copy
+Upload a picture → see the board it found, with doubtful squares marked in orange → fix any
+square with a drop-down list → copy
 the final FEN + engine eval.
 
 ## Diagrams (`docs/`)

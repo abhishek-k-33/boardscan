@@ -45,8 +45,9 @@ def report(name: str, photos: list[dict], load, reader: PictureReader, know_a8: 
 
     exact, whole, empty = Tally(), Tally(), Tally()
     mistakes: Counter = Counter()
-    found = standing = upright = doubts = 0
+    found = standing = upright = doubts = fixed = silent = 0
     sideways = [0, 0]
+    marks: list[int] = []
     with ThreadPoolExecutor(2) as pool:
         for corners, grid, alone, app in pool.map(score, photos):
             for k, (tally, reading) in enumerate(((exact, alone), (whole, app))):
@@ -64,6 +65,10 @@ def report(name: str, photos: list[dict], load, reader: PictureReader, know_a8: 
             standing += app.standing
             doubts += bool(app.warnings)
             turn = starts_at(app.corners, corners)  # the app turns the board when it guesses "White above"
+            wrong = np.array(app.grid) != np.array(seen_from(turn, grid))
+            fixed += not (wrong & ~app.check).any()
+            silent += wrong.any() and not app.check.any()
+            marks.append(app.check.sum())
             upright += turn == (2 if maybe_flip(app.grid)[1] else 0)
     n = len(photos)
     print(f"{f'{name}, {n} photos':<28}{'squares':>9}{'pieces':>9}{'boards':>9}")
@@ -72,6 +77,8 @@ def report(name: str, photos: list[dict], load, reader: PictureReader, know_a8: 
     print(whole.row("whole app"))
     print(f"board found with usable corners: {found}/{n}; seen as real pieces: {standing}/{n}; "
           f"app warns: {doubts}/{n}")
+    print(f"squares marked to check: {np.mean(marks or [0]):.1f} per board; whole boards right when a "
+          f"person corrects only those: {fixed}/{n}; boards with a mistake but no mark: {silent}")
     if know_a8:
         print(f"read from the wrong side of the board (counted as all wrong): {sideways[0]} with exact "
               f"corners, {sideways[1]} whole app; White's side guessed right: {upright}/{n}")

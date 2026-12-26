@@ -14,7 +14,7 @@ from src.finder.geometry import corner_error, move, unit_board
 from src.finder.finder import BoardFinder, Found
 from src.finder.rows import crossing_score, snap_rows
 from src.finder.snap import snap
-from src.read import PictureReader
+from src.read import PictureReader, to_check
 from src.squares.labels import fen_to_grid
 
 
@@ -136,3 +136,12 @@ def test_both_readers_try_when_it_is_not_clear(monkeypatch, flat, real, asked, s
     reader.standing_reader = Stub(real)
     assert reader.read(np.zeros((900, 1400, 3), np.uint8), asked).standing == standing
     assert reader.standing_reader.calls == real_was_asked
+
+
+def test_unsure_squares_are_marked_and_king_and_queen_go_together():
+    grid, sure = [["empty"] * 8 for _ in range(8)], np.ones((8, 8))
+    grid[0][3], grid[0][4], grid[7][3], grid[7][4] = "q", "k", "Q", "K"
+    sure[4, 4] = 0.5
+    assert np.argwhere(to_check(grid, sure)).tolist() == [[4, 4]]
+    sure[7, 4] = 0.6  # the white king is doubtful: check the white queen too, not the black one
+    assert np.argwhere(to_check(grid, sure)).tolist() == [[4, 4], [7, 3], [7, 4]]
