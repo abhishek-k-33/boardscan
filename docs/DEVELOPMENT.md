@@ -20,6 +20,8 @@ Back to the [README](../README.md). The plan and its milestones are in [PLAN.md]
 ## Tests
 
 ```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # Linux without a graphics card: saves several GB
+pip install -r requirements.txt
 pytest
 ```
 
@@ -39,6 +41,12 @@ for every pull request.
 
 The scripts are named in [RESULTS.md](RESULTS.md) next to each result. The test photos are not in
 this repo, because of their size and licences.
+
+## The online demo
+
+It can run for free on [Streamlit Community Cloud](https://share.streamlit.io/): choose this repo, the branch
+`master` and the file `app/streamlit_app.py`. The host installs `app/requirements.txt` (without PyTorch, which
+the app doesn't need) and Stockfish from `packages.txt`. Every merge into `master` updates the demo.
 
 ## The first version
 

@@ -1,0 +1,6 @@
+# What the app itself needs. The online demo installs only this list.
+opencv-python-headless>=4.10,<6
+numpy>=1.26,<3
+onnxruntime>=1.20,<2
+chess>=2,<3
+streamlit>=1.69,<2
