@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -93,6 +94,9 @@ def main() -> int:
         print(f"kind: {'real pieces' if reading.standing else 'screen or print'}")
         for warning in reading.warnings:
             print(f"warn: {warning}")
+        if reading.check.any():
+            print("please check (row from the top, column from the left): " + ", ".join(
+                f"{r + 1}/{c + 1} read as {reading.grid[r][c]}" for r, c in np.argwhere(reading.check)))
         return report(reading.grid, args.side_to_move)
     t0 = time.time()
     res = detect_and_rectify_array(photo, debug=args.debug)

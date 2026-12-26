@@ -14,6 +14,9 @@ from src.screenshots.reader import DOUBT_MESSAGE, ScreenshotReader
 # the reader for real pieces tries too, and "flat" has to win clearly. On screens and pages
 # it does: by 0.16 on average, in 19 of 20 pictures by more than 0.08.
 FLAT_IS_SURE, FLAT_WINS_BY = 0.95, 0.06
+# Squares the reader is less sure about are marked for a check. Chosen on practice pictures:
+# there, every board with a mistake got at least one mark.
+CHECK_BELOW = 0.9
 NO_BOARD = "No chessboard found. Is the whole board in the picture, with all four corners?"
 
 
@@ -24,6 +27,18 @@ class BoardReading:
     grid: list[list[str]]  # row 0 = top of the cut-out board
     standing: bool         # real pieces, not a screen or a page
     warnings: list[str]
+    check: np.ndarray      # 8x8, True = the reader may be wrong here
+
+
+def to_check(grid: list[list[str]], sure: np.ndarray) -> np.ndarray:
+    """-> 8x8, True where a person should look. There is one king per side, so when king and
+    queen are mixed up both are wrong, but the reader is unsure about only one of them."""
+    marked, labels = sure < CHECK_BELOW, np.array(grid)
+    for pair in ("KQ", "kq"):
+        both = np.isin(labels, list(pair))
+        if (marked & both).any():
+            marked = marked | both
+    return marked
 
 
 class PictureReader:
@@ -52,4 +67,5 @@ class PictureReader:
                 corners = real.corners  # maybe a quarter turned, so that a player sits below
         board = flatten(image, corners, config.WARP_SIZE, sort=False)
         return BoardReading(corners, board, reading.grid, not flat,
-                            [DOUBT_MESSAGE] if reading.doubtful else [])
+                            [DOUBT_MESSAGE] if reading.doubtful else [],
+                            to_check(reading.grid, reading.sure))

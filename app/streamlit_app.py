@@ -1,7 +1,7 @@
 """Module 4 UI: upload -> the board found and cut out -> editable 8x8 grid ->
 final FEN + eval. Run: streamlit run app/streamlit_app.py"""
+import hashlib
 import sys
-import tempfile
 from pathlib import Path
 
 import cv2
@@ -12,17 +12,18 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.debug.overlay import draw_grid
+from src.debug.overlay import draw_checks, draw_grid
 from src.notation.engine import analyze
-from src.notation.fen import grid_to_fen, maybe_flip, rotate_180
+from src.notation.fen import grid_to_fen, rotate_180, turn_upright
 from src.read import NO_BOARD, PictureReader
-from src.squares.labels import CLASS_TO_IDX
 
 st.set_page_config(page_title="BoardScan", layout="wide")
 st.title("BoardScan — Picture → FEN → Eval")
 
 KINDS = {"Find out for me": None, "Screen or print": False, "Real board": True}
 kind = st.radio("What kind of picture?", list(KINDS), horizontal=True)
+PIECES = {"empty": "·", "P": "♙ P", "N": "♘ N", "B": "♗ B", "R": "♖ R", "Q": "♕ Q", "K": "♔ K",
+          "p": "♟ p", "n": "♞ n", "b": "♝ b", "r": "♜ r", "q": "♛ q", "k": "♚ k"}
 uploaded = st.file_uploader("Board picture", type=["jpg", "jpeg", "png"])
 side = st.radio("Side to move", ["w", "b"], horizontal=True)
 force_flip = st.checkbox("Turn board around")
@@ -58,32 +59,32 @@ if uploaded is not None:
 
     c1, c2 = st.columns(2)
     c1.image(bgr_to_rgb(outlined), caption="Your picture, with the board found in it", width="stretch")
-    c2.image(bgr_to_rgb(draw_grid(reading.board)), caption="The board, cut out", width="stretch")
+    to_check = int(reading.check.sum())
+    c2.image(bgr_to_rgb(draw_checks(draw_grid(reading.board), reading.grid, reading.check)),
+             caption="The board, cut out" + (". Orange: please check, the letter is what the app read"
+                                             if to_check else ""), width="stretch")
 
-    st.subheader("1. Predicted position (edit any square, then re-run FEN below)")
-    for warning in reading.warnings:
-        st.warning(warning)
+    st.subheader("1. Check the position (double-click a square to change it)")
+    if to_check:
+        st.warning(f"Please check {to_check} square{'s' if to_check > 1 else ''}, marked orange in the "
+                   "picture above. The app isn't sure about them."
+                   + (" This picture is hard to read, so look at the other squares too."
+                      if reading.warnings else ""))
+    elif reading.warnings:
+        st.warning(reading.warnings[0])
+    else:
+        st.success("The app is sure about every square. It can still be wrong, so take a quick look.")
     pred_grid = reading.grid
-    files = [f"{chr(ord('a') + c)}" for c in range(8)]
-    df = pd.DataFrame(pred_grid, columns=files)
-    edited = st.data_editor(df, width="stretch")
-    st.caption("Each cell: empty, P N B R Q K (white), p n b r q k (black)")
-    # sanitise edits: unknown tokens revert to the prediction
-    grid = []
-    fixed = 0
-    for r in range(8):
-        row = []
-        for c in range(8):
-            cell = str(edited.iat[r, c]).strip()
-            if cell not in CLASS_TO_IDX:
-                cell = pred_grid[r][c]
-                fixed += 1
-            row.append(cell)
-        grid.append(row)
-    if fixed:
-        st.warning(f"{fixed} invalid cell(s) reverted to predictions.")
+    # Same rows and columns as in the picture above. Not a-h: Black may sit at the bottom.
+    columns = [f"column {c + 1}" for c in range(8)]
+    df = pd.DataFrame(pred_grid, columns=columns, index=[f"row {r + 1}" for r in range(8)])
+    pick = st.column_config.SelectboxColumn(options=list(PIECES), format_func=PIECES.get, required=True)
+    edited = st.data_editor(
+        df, width="stretch",
+        key=f"{hashlib.sha256(data).hexdigest()}-{kind}",  # another picture starts without old corrections
+        column_config={"_index": st.column_config.TextColumn("", disabled=True)} | {c: pick for c in columns})
     # Auto-detect guesses first; the checkbox always turns whatever it chose.
-    grid, flipped, ambiguous = maybe_flip(grid)
+    grid, flipped, ambiguous = turn_upright(pred_grid, edited.to_numpy().tolist())
     if force_flip:
         grid = rotate_180(grid)
 
