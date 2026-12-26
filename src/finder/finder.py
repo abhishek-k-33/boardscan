@@ -9,7 +9,7 @@ import onnxruntime
 
 import config
 from src.finder.geometry import clockwise, move
-from src.finder.snap import snap
+from src.finder.rows import snap_rows
 
 SIZE, CELL = config.FINDER_INPUT_SIZE, config.FINDER_CELL
 FIRST_MARGIN, SECOND_MARGIN = 0.04, 0.14  # empty space left around the picture / the board
@@ -112,5 +112,5 @@ class BoardFinder:
                 break
             found = again
         if exact and found.corners is not None:
-            found.corners = snap(image, found.corners)
+            found.corners = snap_rows(image, found.corners)
         return found

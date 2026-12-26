@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 import config
 from src.finder.geometry import corner_error, move, unit_board
+from src.finder.rows import snap_rows
 from src.finder.snap import snap
 from src.read import PictureReader
 from src.squares.labels import fen_to_grid
@@ -68,3 +69,22 @@ def test_snap_works_at_every_angle():
         corners = np.float32(turned + (700, 450) + rng.uniform(-30, 30, (4, 2)))
         rough = np.float32(corners + rng.uniform(-7, 7, (4, 2)))
         assert corner_error(snap(place(board, corners), rough), corners) < 0.04, f"{angle} degrees"
+
+
+@pytest.mark.parametrize("wrong", [
+    [[0, 1], [8, 1], [8, 8], [0, 8]],    # a row missing at the top
+    [[0, 0], [9, 0], [9, 8], [0, 8]],    # a column too many
+    [[0, 0], [8, 1], [8, 8], [0, 8]],    # only one corner on the wrong row
+    [[-1, 0], [8, 0], [8, 7], [-1, 7]],  # two sides wrong
+])
+def test_a_side_on_the_wrong_row_is_repaired(wrong):
+    board = cv2.resize(cv2.imread(str(config.DATA_RAW_DIR / "003.jpg")), (800, 800))
+    page = place(board, TILTED)
+    rough = move(np.float32(wrong), cv2.getPerspectiveTransform(unit_board(), TILTED))
+    assert corner_error(snap(page, rough), TILTED) > 0.5  # too far off for snap() alone
+    assert corner_error(snap_rows(page, rough), TILTED) < 0.04
+
+
+def test_a_plain_picture_keeps_its_corners():
+    page = np.full((900, 1400, 3), 99, np.uint8)
+    assert np.allclose(snap_rows(page, TILTED), TILTED)

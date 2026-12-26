@@ -28,6 +28,17 @@ def rendered_list() -> list[dict]:
     return [p | {"path": str(config.RENDERED_DIR / "small" / f"{p['id']}.jpg")} for p in listed]
 
 
+DRAWN_KEPT_OUT = 100  # the first ones, to check on made-up sets not trained on
+
+
+def drawn_list() -> list[dict]:
+    """Made-up chess sets, drawn by scripts/draw_3d_boards.py. Numbers below 100 are not used:
+    they come from a first version whose boards had no dark squares."""
+    found = sorted((config.DRAWN3D_DIR / "labels").glob("*.json"))
+    return [json.loads(f.read_text()) | {"path": str(config.DRAWN3D_DIR / "small" / f"{f.stem}.jpg")}
+            for f in found if int(f.stem) >= 100]
+
+
 def fenit_list() -> list[dict]:
     """Photos of other chess sets. Only for testing."""
     return json.loads((config.FENIT_DIR / "list.json").read_text())

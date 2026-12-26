@@ -2,6 +2,7 @@
 
     python scripts/shrink_photos.py       # once, needs the ChessReD photos
     python scripts/prepare_rendered.py    # once, needs the 3D pictures
+    # and once: draw_positions.py, get_3d_material.py, draw_3d_boards.py (made-up chess sets)
     python scripts/train_photos.py        # stop any time, run again to continue
 
 Progress is saved in runs/photos/; the end result is models/photo_reader.onnx. While it
@@ -22,14 +23,14 @@ from torch.utils.data import DataLoader, Dataset
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import config
-from src.photos.data import load_photo, photo_list, rendered_list, true_grid
+from src.photos.data import DRAWN_KEPT_OUT, drawn_list, load_photo, photo_list, rendered_list, true_grid
 from src.photos.model import PieceNet
 from src.photos.pieces import HEIGHT, WIDTH, cut_piece, piece_views
 from src.photos.reader import PhotoReader
 from src.photos.vary import new_colours, vary_light
 
 RUN = ROOT / "runs" / "photos"
-RENDERED_SHARE = 0.25
+SHARES = (0.6, 0.1, 0.3)  # made-up sets, 3D pictures of one set, real photos
 SQUARES = 16  # taken from each photo
 
 
@@ -38,7 +39,7 @@ class Squares(Dataset):
 
     def __init__(self, first: int, count: int):
         self.first, self.count = first, count
-        self.photos, self.rendered = photo_list("train"), rendered_list()
+        self.sources = drawn_list()[DRAWN_KEPT_OUT:], rendered_list(), photo_list("train")
 
     def __len__(self) -> int:
         return self.count
@@ -46,7 +47,7 @@ class Squares(Dataset):
     def __getitem__(self, i: int) -> tuple[torch.Tensor, torch.Tensor]:
         cv2.setNumThreads(1)
         rng = np.random.default_rng((1, self.first + i))
-        source = self.rendered if rng.random() < RENDERED_SHARE else self.photos
+        source = self.sources[rng.choice(3, p=SHARES)]
         info = source[rng.integers(len(source))]
         (image, corners), grid = load_photo(info), true_grid(info).ravel()
         if rng.random() < 0.3:
@@ -76,7 +77,7 @@ class LiveReader(PhotoReader):
             return self.net(torch.from_numpy(pictures.copy())).numpy()
 
 
-def check(net: nn.Module, photos: list[dict]) -> str:
+def check(net: nn.Module, name: str, photos: list[dict]) -> str:
     net.eval()
     reader, pieces, right, boards = LiveReader(net), 0, 0, 0
     for info in photos:
@@ -86,7 +87,7 @@ def check(net: nn.Module, photos: list[dict]) -> str:
         pieces, right = pieces + (truth > 0).sum(), right + (grid == truth)[truth > 0].sum()
         boards += (grid == truth).all()
     net.train()
-    return f"validation photos: pieces {right / pieces:.1%}, whole boards {boards / len(photos):.1%}"
+    return f"{name}: pieces {right / pieces:.1%}, whole boards {boards / len(photos):.1%}"
 
 
 def export(net: nn.Module, path: Path) -> None:
@@ -129,7 +130,7 @@ def main() -> int:
         step = state["step"]
         print(f"continuing at step {step}")
 
-    photos = photo_list("val")[::6]
+    photos, made_up = photo_list("val")[::6], drawn_list()[:DRAWN_KEPT_OUT:2]
     loader = DataLoader(Squares(step * args.batch, (args.steps - step) * args.batch), args.batch,
                         num_workers=args.workers)
     loss_of = nn.CrossEntropyLoss(label_smoothing=0.02)
@@ -144,7 +145,8 @@ def main() -> int:
         plan.step()
         step, seen, total = step + 1, seen + 1, total + loss.item()
         if step % args.check_every == 0 or step == args.steps:
-            print(f"step {step}/{args.steps} loss {total / seen:.3f} | {check(net, photos)} | "
+            print(f"step {step}/{args.steps} loss {total / seen:.3f} | {check(net, 'real photos', photos)} | "
+                  f"{check(net, 'made-up sets', made_up)} | "
                   f"{time.time() - started:.0f}s", flush=True)
             total, seen = 0.0, 0
             part = saved.with_suffix(".part")
