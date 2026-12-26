@@ -30,7 +30,6 @@ from src.finder.finder import BoardFinder
 from src.finder.geometry import OK_PHOTO, OK_SCREEN, corner_error
 from src.finder.page import draw_page, photograph
 from src.photos.data import load_photo, photo_list
-from src.read import SURE_ENOUGH
 from src.screenshots.draw import game_position, load_art
 from src.screenshots.styles import TEST, TUNE
 
@@ -73,8 +72,8 @@ def main() -> int:
 
             def score(item):
                 image, truth = load(item)
-                found = finder.find(image)
-                seen = found.corners is not None and found.sure >= SURE_ENOUGH
+                found = finder.find_board(image)
+                seen = found is not None
                 old = detect_and_rectify_array(image) if args.old else None
                 return (corner_error(found.corners, truth) if seen else NOT_FOUND,
                         seen and found.standing == standing,
@@ -86,8 +85,7 @@ def main() -> int:
                   + (f"{f'{(old <= limit).sum()}/{n}':>12}" if args.old else ""), flush=True)
         if args.only in (None, "none"):
             def fooled(i: int) -> bool:
-                found = finder.find(page_without_board(i)[0])
-                return found.corners is not None and found.sure >= SURE_ENOUGH
+                return finder.find_board(page_without_board(i)[0]) is not None
             print(f"pages whose board was painted over, still 'found' a board: "
                   f"{sum(pool.map(fooled, range(120)))}/120 (some show a tiny extra board)")
     return 0

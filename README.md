@@ -1,8 +1,9 @@
 # BoardScan — Chess Position Digitiser (Photo → FEN → Evaluation)
 
-> **Status: being rebuilt.** Screenshots work. Photos of a real board work well for **the one
-> chess set it learned from, and badly for others**: on photos of another set, the app got
-> only 9% of the pieces right. That is the next thing to fix. The plan is in [PLAN.md](PLAN.md).
+> **Status: being rebuilt.** Screenshots work. Photos of a real board work very well for the
+> chess set it learned from (99.7% of the pieces right). On **other chess sets** it depends on
+> the set and the photo: between 50% and 90%. Always check the board before you use the FEN.
+> The plan is in [PLAN.md](PLAN.md).
 
 ## How good is it?
 
@@ -15,38 +16,51 @@ result: always answering "empty" already gets 82%.)
 |---|---|---|
 | Photos of a real board (ChessReD test photos) | **306 of 306** | 0 of 306 |
 | Full screenshots, drawn by our program | **300 of 300** | 13 of 300 |
-| Tilted photos of a screen, drawn by our program | 94 of 100 | 1 of 100 |
-| Photos of **another** real board (Fenit, 226 photos) | **135 of 226** | not measured |
+| Tilted photos of a screen, drawn by our program | 97 of 100 | 1 of 100 |
+| Photos of **another** real board (Fenit, 226 photos) | **225 of 226** (before: 135) | not measured |
 
 - "Usable" means that the worst corner is at most a tenth of a square off (a quarter of a
   square for real photos). These limits were set before training.
-- The first three rows are the **second use** of this test: the finder was trained a bit
-  more after the first one. The first time it was 306, 300 and 93.
+- The first three rows are the **third use** of this test, and the Fenit row is the second:
+  the finder was trained more in between. The first time it was 306, 300, 93 and 135.
 - The 306 photos come from three games that were not trained on, but they show the **same
-  board, pieces and table** as the training photos. The Fenit row shows how much that matters.
-- On 120 practice pages whose board was painted over, it still found a "board" 2 times.
+  board, pieces and table** as the training photos.
+- On 120 pages whose board was painted over, it still found a "board" once. (Some of these pages
+  also show a tiny second board, so that is not always a mistake.)
 
 **Reading real pieces in photos** (`python scripts/score_photos.py --set test`, `--set fenit`)
 
 | Test | | Pieces right | Whole boards right |
 |---|---|---|---|
-| Same set as in training, new games (ChessReD, 306 photos) | whole app | **98.0%** | **235 of 306** |
-| Another set, never trained on (Fenit, 226 photos) | exact corners given | 77.9% | 33 of 226 |
-| | whole app | **8.7%** | **7 of 226** |
+| Same set as in training, new games (ChessReD, 306 photos) | whole app | **99.7%** (before: 98.0%) | **293 of 306** (235) |
+| Another set, never trained on (Fenit, 226 photos) | exact corners given | 90.1% (77.9%) | 96 of 226 (33) |
+| | whole app | **89.6%** (8.7%) | **97 of 226** (7) |
 
-- Both tests were run once, after all training was finished.
-- Why the whole app fails on the other set: it finds the board in 135 of 226 photos, and
-  sees real pieces in only 18. It takes most others for a screen or a print. Choosing "Real
-  board" in the app avoids that second mistake, but not the wrong corners.
-- With exact corners, the most common mistake there is a black pawn read as a rook.
-- The app does not warn often enough: on the ChessReD photos it warned 10 times, but 71 boards
-  had a mistake. Always check the board before you use the FEN.
-- A board photographed from the side is turned the right way by the colours of its squares.
-  No ChessReD photo was read from the wrong side.
-- When the camera is almost straight above the board, its position is harder to work out.
+- This is the **second use** of both tests. "Before" is the first use. After it, we looked at 12
+  Fenit photos to see what went wrong, then trained on pictures of many made-up chess sets and
+  started the reader from a network that already knew everyday photos (transfer learning).
+  Fenit was never used for training or for choosing settings.
 - Fenit has 491 photos. We used the 306 that show exactly one board, one king per side and
   boxes that fit the board. For 226 of them the file name confirms the labels; those are in
-  the table. The other 80, with unconfirmed labels: 66.7% with exact corners, 10.5% whole app.
+  the table. The other 80, with unconfirmed labels, are much worse: **61.0%**, 1 whole board, and
+  the board was found in 54. The most common mistake there is a white piece read as black.
+- The most common mistake in the 226 is a white pawn read as a bishop.
+- The app does not warn often enough: on the 226 photos it warned 30 times, but 129 boards had
+  a mistake. Always check the board before you use the FEN.
+- A board photographed from the side is turned the right way by the colours of its squares.
+  No photo in these tests was read from the wrong side.
+
+**Many different chess sets** (`python scripts/score_other_sets.py --get`)
+
+| Practice photos | Board found | Pieces right, exact corners | Pieces right, whole app |
+|---|---|---|---|
+| 48 photos from Wikimedia Commons, nearly every one another set | 37 of 48 | 60.5% | 52.6% |
+| 63 photos of one set from straight above | 63 of 63 | 77.1% | 77.0% |
+
+- Only 1 board in each row was completely right. Unusual sets are still hard.
+- The pieces were scored on the 22 Commons photos that show the starting position.
+- We looked at these photos while improving the program, so this is not a hidden test. They
+  were never used for training. Authors and licences are in `scripts/other_sets.json`.
 
 **Reading flat pieces, board already cut out** (`python scripts/score_screenshots.py`)
 
@@ -81,9 +95,11 @@ BoardScan turns a picture of a chessboard into the position in Forsyth–Edwards
 1. **Find the board.** A small neural network looks at the whole picture, then zooms in on
    the board. It marks the four corners and says whether the pieces are flat (screen, print)
    or real. Then the corners are snapped onto the points where four squares meet, which
-   makes them exact.
+   makes them exact. If a side seems to be a row off, other rows are tried too, and the board
+   that matches the squares best wins.
 2. **Read the pieces.** For flat pieces, a second network looks at the whole board at once
    and names all 64 squares. For real pieces, a third network looks at one square at a time.
+   When it isn't clear which kind it is, both try, and the surer one counts.
    The app works out from the four corners where the camera was, and cuts out each piece
    standing upright, so a tall king is not cut off or laid flat. The colours of the squares
    say whether the board was photographed from the side. At the end, simple chess rules fix
@@ -175,7 +191,7 @@ pytest tests/ -v
 - `test_screenshots.py` — board generator, chess rules, warning for bad crops, and the
   shipped screenshot reader on `data/raw/`.
 - `test_finder.py`, `test_read.py` — finding boards inside pages, exact corners at every
-  angle, "no board" answers.
+  angle, sides that are a row off, "no board" answers, flat or real pieces.
 - `test_photos.py` — camera position, upright cut-outs, boards seen from the side, and the
   shipped photo reader on three pictures in `tests/pictures/`.
 - `test_app.py` — runs the Streamlit app, uploads a flat and a real board, expects a FEN.
@@ -204,7 +220,7 @@ boardscan/
 │   ├── squares/    slicer.py labels.py classifier.py
 │   ├── model/      architecture.py dataset.py train.py
 │   ├── read.py     picture -> board -> pieces
-│   ├── finder/     page.py model.py finder.py snap.py geometry.py
+│   ├── finder/     page.py model.py finder.py snap.py rows.py geometry.py
 │   ├── photos/     data.py vary.py pieces.py model.py reader.py
 │   ├── screenshots/  draw.py invent.py styles.py model.py reader.py
 │   ├── notation/   fen.py engine.py
@@ -272,6 +288,12 @@ This is the course project as it was handed in. The rebuild is in [PLAN.md](PLAN
   `tests/pictures/`.
 - [Fenit](https://data.mendeley.com/datasets/wpp9xnbcp6/1) by Harjanto, Oei and Susanto,
   Binus University (CC BY 4.0): photos of other chess boards, used **only for testing**. Not in this repo.
+- Made-up chess sets, drawn by `scripts/draw_3d_boards.py` with surfaces, lights and one scanned
+  chess set from [Poly Haven](https://polyhaven.com/) (CC0). Used for training. Not in this repo.
+- [ImageNet](https://www.image-net.org/) weights of MobileNetV3 from
+  [torchvision](https://github.com/pytorch/vision) (BSD 3-Clause): the photo reader starts from them.
+- Practice photos of other sets: 48 from Wikimedia Commons (each with its own licence) and 63 from
+  [samryan18/chess-dataset](https://github.com/samryan18/chess-dataset) (MIT). Only for checking.
 
 ## License
 

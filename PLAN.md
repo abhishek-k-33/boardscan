@@ -41,6 +41,7 @@ screenshots, Streamlit for the app, pytest + GitHub Actions for checks.
 | M1 | Screenshot generator + reader | >=99% of pieces right on piece styles never seen in training. **Done 2026-12-25: 99.1%** (one-time test, 10 styles; range 95.6% to 100%) |
 | M2 | Board finder for both kinds | Usable corners on >=95% of test images. **Done 2026-12-25: 699 of 706** (real photos 306/306, screenshots 300/300, tilted photos of a screen 93/100) |
 | M3 | Photo reader, including boards seen from the side (quarter turns) | >=95% of pieces right on ChessReD test photos. **Reached 2026-12-25: 98.0%**, 235 of 306 whole boards. But on another chess set (Fenit) the whole app gets only 8.7%, because the finder fails there (77.9% with exact corners) |
+| M3b | Real boards it has never seen (added after M3) | Clearly better on other chess sets, nothing else worse. **Done 2026-12-26:** Fenit whole app 8.7% -> 89.6% of pieces, 7 -> 97 of 226 boards (second use of that test); ChessReD 98.0% -> 99.7%. Unusual sets are still weak (about 50-60%) |
 | M4 | Chess rules + "not sure" highlights | Whole-board score goes up, measured before and after |
 | M5 | App, README, guide, portfolio text | Works from start to finish |
 | M6 | Optional: live demo in the browser | Works on a phone from a link (decide after M5) |

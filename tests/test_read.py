@@ -11,6 +11,8 @@ sys.path.insert(0, str(ROOT))
 
 import config
 from src.finder.geometry import corner_error, move, unit_board
+from src.finder.finder import BoardFinder, Found
+from src.finder.rows import crossing_score, snap_rows
 from src.finder.snap import snap
 from src.read import PictureReader
 from src.squares.labels import fen_to_grid
@@ -68,3 +70,69 @@ def test_snap_works_at_every_angle():
         corners = np.float32(turned + (700, 450) + rng.uniform(-30, 30, (4, 2)))
         rough = np.float32(corners + rng.uniform(-7, 7, (4, 2)))
         assert corner_error(snap(place(board, corners), rough), corners) < 0.04, f"{angle} degrees"
+
+
+@pytest.mark.parametrize("wrong", [
+    [[0, 1], [8, 1], [8, 8], [0, 8]],    # a row missing at the top
+    [[0, 0], [9, 0], [9, 8], [0, 8]],    # a column too many
+    [[0, 0], [8, 1], [8, 8], [0, 8]],    # only one corner on the wrong row
+    [[-1, 0], [8, 0], [8, 7], [-1, 7]],  # two sides wrong
+])
+def test_a_side_on_the_wrong_row_is_repaired(wrong):
+    board = cv2.resize(cv2.imread(str(config.DATA_RAW_DIR / "003.jpg")), (800, 800))
+    page = place(board, TILTED)
+    rough = move(np.float32(wrong), cv2.getPerspectiveTransform(unit_board(), TILTED))
+    assert corner_error(snap(page, rough), TILTED) > 0.5  # too far off for snap() alone
+    assert corner_error(snap_rows(page, rough), TILTED) < 0.04
+
+
+def test_a_plain_picture_keeps_its_corners():
+    page = np.full((900, 1400, 3), 99, np.uint8)
+    assert np.allclose(snap_rows(page, TILTED), TILTED)
+
+
+def test_very_tilted_boards_and_noise_do_no_harm():
+    noise = np.random.default_rng(0).integers(0, 256, (900, 1400, 3), np.uint8)
+    for near in range(100, 1300, 25):  # the near edge gets up to 12 times as long as the far one
+        steep = np.float32([[650, 200], [750, 200], [700 + near / 2, 700], [700 - near / 2, 700]])
+        assert corner_error(snap_rows(noise, steep), steep) < 0.8  # snap() may move this far
+        assert crossing_score(noise, steep) < 0.55
+    for shape in ((3, 2000, 3), (2000, 3, 3), (1, 1, 3)):
+        snap_rows(np.zeros(shape, np.uint8), unit_board(1))
+
+
+@pytest.mark.parametrize("sure, board_there, accepted", [
+    (0.9, False, True), (0.6, True, True), (0.6, False, False), (0.4, True, False)])
+def test_a_half_sure_board_needs_matching_squares(monkeypatch, sure, board_there, accepted):
+    board = cv2.resize(cv2.imread(str(config.DATA_RAW_DIR / "003.jpg")), (800, 800))
+    page = place(board if board_there else np.full((800, 800, 3), 90, np.uint8), TILTED)
+    monkeypatch.setattr(BoardFinder, "find", lambda self, image, **_: Found(TILTED, sure))
+    assert (BoardFinder().find_board(page) is not None) == accepted
+
+
+class Stub:
+    """A reader that is always equally sure"""
+
+    def __init__(self, sure: float):
+        self.sure, self.calls = np.full((8, 8), sure), 0
+        self.grid, self.corners, self.doubtful = [["empty"] * 8 for _ in range(8)], TILTED, False
+
+    def read(self, *_):
+        self.calls += 1
+        return self
+
+
+@pytest.mark.parametrize("flat, real, asked, standing, real_was_asked", [
+    (0.98, 0.99, None, False, 0),  # clearly a screen: the other reader isn't needed
+    (0.90, 0.80, None, False, 1),  # flat wins clearly
+    (0.90, 0.88, None, True, 1),   # not clearly: real pieces, seen from above
+    (0.90, 0.99, False, False, 0),  # the user said: a screen
+    (0.90, 0.10, True, True, 1),   # the user said: real pieces
+])
+def test_both_readers_try_when_it_is_not_clear(monkeypatch, flat, real, asked, standing, real_was_asked):
+    reader = PictureReader()
+    monkeypatch.setattr(reader.finder, "find_board", lambda image: Found(TILTED, 0.9, False))
+    reader.flat_reader = Stub(flat)
+    reader.standing_reader = Stub(real)
+    assert reader.read(np.zeros((900, 1400, 3), np.uint8), asked).standing == standing
+    assert reader.standing_reader.calls == real_was_asked

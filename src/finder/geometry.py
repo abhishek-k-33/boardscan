@@ -24,6 +24,15 @@ def move(points: np.ndarray, matrix: np.ndarray) -> np.ndarray:
     return cv2.perspectiveTransform(np.float32(points).reshape(1, -1, 2), np.float64(matrix))[0]
 
 
+def has_room(corners: np.ndarray, squares: float) -> bool:
+    """Can we look this many squares past the edges? On a very tilted board the far side
+    would reach the horizon, where a square is infinitely small."""
+    matrix = cv2.getPerspectiveTransform(unit_board(), np.float32(corners))
+    room = np.column_stack([unit_board(8 + 2 * squares) - squares, np.ones(4)])
+    depth = room @ matrix[2] / (matrix[2] @ (4, 4, 1))  # 1 = as far away as the middle
+    return bool(depth.min() > 0.1)
+
+
 def corner_error(found: np.ndarray, truth: np.ndarray) -> float:
     """Distance of the worst corner from the truth, measured in squares of the real
     board. That way far-away corners of a tilted board count as much as near ones."""
@@ -41,7 +50,8 @@ def flatten(image: np.ndarray, corners: np.ndarray, size: int, sort: bool = True
     longest = max(np.linalg.norm(corners - np.roll(corners, 1, axis=0), axis=1))
     if longest > 1.5 * size:  # shrink first, or fine lines and pieces turn jagged
         scale = size / longest
-        image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        corners = corners * scale
+        small = [max(1, round(side * scale)) for side in image.shape[1::-1]]
+        corners = np.float32(corners * small / image.shape[1::-1])  # small is rounded: use the real zoom
+        image = cv2.resize(image, small, interpolation=cv2.INTER_AREA)
     matrix = cv2.getPerspectiveTransform(corners, unit_board(size))
     return cv2.warpPerspective(image, matrix, (size, size), borderMode=cv2.BORDER_REPLICATE)

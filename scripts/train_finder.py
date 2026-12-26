@@ -3,6 +3,7 @@
     python scripts/get_piece_art.py      # once
     python scripts/shrink_photos.py      # once, needs the ChessReD photos
     python scripts/prepare_rendered.py   # once, needs the 3D pictures
+    # and once: draw_positions.py, get_3d_material.py, draw_3d_boards.py (made-up chess sets)
     python scripts/train_finder.py       # stop any time, run again to continue
 
 Progress is saved in runs/finder/; the end result is models/board_finder.onnx. While it
@@ -27,7 +28,8 @@ from src.finder.finder import FIRST_MARGIN, BoardFinder, square_view, view
 from src.finder.geometry import OK_PHOTO, OK_SCREEN, corner_error, move, unit_board
 from src.finder.model import FinderNet
 from src.finder.page import draw_page, photograph
-from src.photos.data import RENDERED_KEPT_OUT, load_photo, photo_list, rendered_list
+from src.photos.data import (DRAWN_KEPT_OUT, RENDERED_KEPT_OUT, drawn_for_training, drawn_list, load_photo, photo_list,
+                             rendered_list)
 from src.photos.vary import new_background, new_colours
 from src.screenshots.draw import game_position, load_art, random_position
 from src.screenshots.styles import TRAIN, TUNE
@@ -77,7 +79,7 @@ class Views(Dataset):
     def __init__(self, first: int, count: int):
         self.first, self.count = first, count
         self.art, self.photos = load_art(TRAIN), photo_list("train")
-        self.rendered = rendered_list()[RENDERED_KEPT_OUT:]
+        self.rendered, self.made_up = rendered_list()[RENDERED_KEPT_OUT:], drawn_for_training()
 
     def __len__(self) -> int:
         return self.count
@@ -85,13 +87,13 @@ class Views(Dataset):
     def __getitem__(self, i: int):
         cv2.setNumThreads(1)
         rng = np.random.default_rng((1, self.first + i))
-        real, empty = rng.random() < 0.45, False
+        real, empty = rng.random() < 0.55, False
         if real:
-            source = self.rendered if rng.random() < 0.35 else self.photos
+            source = (self.made_up, self.rendered, self.photos)[rng.choice(3, p=(0.6, 0.1, 0.3))]
             image, corners = load_photo(source[rng.integers(len(source))], half=True)
             if rng.random() < 0.5:
                 image = new_colours(image, corners, rng)
-            if rng.random() < 0.35:
+            if source is not self.made_up and rng.random() < 0.35:
                 other = draw_page(np.zeros((8, 8), np.int64), self.art[TRAIN[0]], rng)[0]
                 image = new_background(image, corners, cv2.GaussianBlur(other, (0, 0), 6), rng)
         else:
@@ -139,12 +141,12 @@ class LiveFinder(BoardFinder):
             return [a.numpy() for a in self.net(torch.from_numpy(pictures))]
 
 
-def check(net: nn.Module, pages: list, photos: list[dict], rendered: list[dict]) -> str:
+def check(net: nn.Module, pages: list, photos: list[dict], made_up: list[dict]) -> str:
     net.eval()
     finder, words = LiveFinder(net), []
     for name, limit, real, items in (("screens", OK_SCREEN, False, pages),
                                      ("photos", OK_PHOTO, True, photos),
-                                     ("3D", OK_PHOTO, True, rendered)):
+                                     ("made-up sets", OK_PHOTO, True, made_up)):
         errors, kinds = [], 0
         for item in items:
             image, corners = load_photo(item) if real else item
@@ -200,7 +202,7 @@ def main() -> int:
 
     tune_art = load_art(TUNE)
     pages = [drawn(tune_art, TUNE, np.random.default_rng((0, i)), False) for i in range(100)]
-    photos, rendered = photo_list("val")[::3], rendered_list()[:RENDERED_KEPT_OUT]
+    photos, made_up = photo_list("val")[::3], drawn_list()[:DRAWN_KEPT_OUT]
     loader = DataLoader(Views(step * args.batch, (args.steps - step) * args.batch), args.batch,
                         num_workers=args.workers)
     started, total, seen = time.time(), 0.0, 0
@@ -214,7 +216,7 @@ def main() -> int:
         plan.step()
         step, seen, total = step + 1, seen + 1, total + loss.item()
         if step % args.check_every == 0 or step == args.steps:
-            print(f"step {step}/{args.steps} loss {total / seen:.4f} | {check(net, pages, photos, rendered)} | "
+            print(f"step {step}/{args.steps} loss {total / seen:.4f} | {check(net, pages, photos, made_up)} | "
                   f"{time.time() - started:.0f}s", flush=True)
             total, seen = 0.0, 0
             part = saved.with_suffix(".part")

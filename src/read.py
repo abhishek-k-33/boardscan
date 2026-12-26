@@ -10,8 +10,10 @@ from src.finder.geometry import flatten
 from src.photos.reader import PhotoReader
 from src.screenshots.reader import DOUBT_MESSAGE, ScreenshotReader
 
-# Chosen on the TUNE styles and validation photos: real boards score 0.82 or more.
-SURE_ENOUGH = 0.78
+# Photos from straight above look flat to the finder. When the flat reader isn't very sure,
+# the reader for real pieces tries too, and "flat" has to win clearly. On screens and pages
+# it does: by 0.16 on average, in 19 of 20 pictures by more than 0.08.
+FLAT_IS_SURE, FLAT_WINS_BY = 0.95, 0.06
 NO_BOARD = "No chessboard found. Is the whole board in the picture, with all four corners?"
 
 
@@ -36,16 +38,18 @@ class PictureReader:
     def read(self, image: np.ndarray, standing: bool | None = None) -> BoardReading | None:
         """image: BGR. standing: real pieces? None = let the finder decide.
         Returns None when there is no board."""
-        found = self.finder.find(image)
-        if found.corners is None or found.sure < SURE_ENOUGH:
+        found = self.finder.find_board(image)
+        if found is None:
             return None
-        standing = found.standing if standing is None else standing
-        corners = found.corners
-        if standing:
-            reading = self.standing_reader.read(image, corners)
-            corners = reading.corners  # maybe a quarter turned, so that a player sits below
-        else:
+        corners, reading = found.corners, None
+        if not (found.standing if standing is None else standing):
             reading = self.flat_reader.read(flatten(image, corners, config.SCREENSHOT_INPUT_SIZE))
+        flat = reading is not None
+        if reading is None or (standing is None and reading.sure.mean() < FLAT_IS_SURE):
+            real = self.standing_reader.read(image, corners)
+            if reading is None or reading.sure.mean() - real.sure.mean() < FLAT_WINS_BY:
+                reading, flat = real, False
+                corners = real.corners  # maybe a quarter turned, so that a player sits below
         board = flatten(image, corners, config.WARP_SIZE, sort=False)
-        return BoardReading(corners, board, reading.grid, standing,
+        return BoardReading(corners, board, reading.grid, not flat,
                             [DOUBT_MESSAGE] if reading.doubtful else [])
