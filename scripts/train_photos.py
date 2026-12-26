@@ -31,6 +31,8 @@ from src.photos.vary import new_colours, vary_light
 
 RUN = ROOT / "runs" / "photos"
 SHARES = (0.6, 0.1, 0.3)  # made-up sets, 3D pictures of one set, real photos
+SLOWER = 0.4  # learning speed of the ImageNet part, compared to the new part
+AT_ONCE = 32  # squares in memory at the same time
 SQUARES = 16  # taken from each photo
 
 
@@ -112,11 +114,14 @@ def main() -> int:
     RUN.mkdir(parents=True, exist_ok=True)
     saved = RUN / "last.pt"
 
-    net = PieceNet().to(memory_format=torch.channels_last)
+    net = PieceNet(pretrained=not (args.start or saved.exists())).to(memory_format=torch.channels_last)
     if args.start:
         net.load_state_dict(torch.load(args.start, weights_only=True)["net"])
-    opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=0.03)
-    plan = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.steps, pct_start=0.15)
+    # the part that already learned from other photos changes more slowly than the new part
+    speeds = [args.lr * SLOWER, args.lr]
+    new = [*net.narrow.parameters(), *net.answer.parameters()]
+    opt = torch.optim.AdamW([{"params": net.look.parameters()}, {"params": new}], lr=args.lr, weight_decay=0.03)
+    plan = torch.optim.lr_scheduler.OneCycleLR(opt, speeds, total_steps=args.steps, pct_start=0.15)
     recipe = {"steps": args.steps, "batch": args.batch, "lr": args.lr, "start": str(args.start or "")}
     step = 0
     if saved.exists():
@@ -137,13 +142,16 @@ def main() -> int:
     started, total, seen = time.time(), 0.0, 0
     for x, y in loader:
         x, y = x.flatten(0, 1), y.flatten()
-        loss = loss_of(net((x.float() / 255).contiguous(memory_format=torch.channels_last)), y)
         opt.zero_grad()
-        loss.backward()
+        for some, answers in zip(x.split(AT_ONCE), y.split(AT_ONCE)):
+            some = (some.float() / 255).contiguous(memory_format=torch.channels_last)
+            loss = loss_of(net(some), answers) * len(answers) / len(y)
+            loss.backward()
+            total += loss.item()
         nn.utils.clip_grad_norm_(net.parameters(), 2.0)
         opt.step()
         plan.step()
-        step, seen, total = step + 1, seen + 1, total + loss.item()
+        step, seen = step + 1, seen + 1
         if step % args.check_every == 0 or step == args.steps:
             print(f"step {step}/{args.steps} loss {total / seen:.3f} | {check(net, 'real photos', photos)} | "
                   f"{check(net, 'made-up sets', made_up)} | "
