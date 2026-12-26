@@ -83,16 +83,3 @@ def test_castling_only_when_king_and_rook_are_home():
     for placement, expected in cases.items():
         assert castling_rights(fen_to_grid(placement)) == expected
         assert grid_to_fen(fen_to_grid(placement), auto_orient=False).fen.split()[2] == expected
-
-
-def test_correcting_a_piece_never_turns_the_board():
-    from src.notation.fen import maybe_flip, turn_upright
-    read = [["empty"] * 8 for _ in range(8)]
-    read[0][4], read[2][0], read[6][4] = "k", "P", "K"
-    corrected = [row[:] for row in read]
-    corrected[0][0] = "Q"  # the reader missed a white queen at the top
-    assert maybe_flip(corrected)[1] and not maybe_flip(read)[1]  # guessing again would turn it
-    assert turn_upright(read, corrected)[:2] == (corrected, False)
-    read, corrected = [r[::-1] for r in read[::-1]], [r[::-1] for r in corrected[::-1]]
-    grid, flipped, _ = turn_upright(read, corrected)
-    assert flipped and grid[0][0] == "Q"

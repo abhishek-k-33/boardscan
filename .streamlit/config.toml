@@ -1,0 +1,38 @@
+[server]
+maxUploadSize = 30
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#e8d4b1"
+backgroundColor = "#33261e"
+secondaryBackgroundColor = "#281d17"
+textColor = "#f4eadb"
+borderColor = "#6d4d36"
+font = "alegreya-sans"
+headingFont = "alegreya"
+baseFontSize = 18
+baseRadius = "6px"
+
+[[theme.fontFaces]]
+family = "alegreya"
+url = "app/static/Alegreya-700.woff2"
+weight = "700"
+
+[[theme.fontFaces]]
+family = "alegreya-sans"
+url = "app/static/AlegreyaSans-400.woff2"
+weight = "400"
+
+[[theme.fontFaces]]
+family = "alegreya-sans"
+url = "app/static/AlegreyaSans-500.woff2"
+weight = "500"
+
+[[theme.fontFaces]]
+family = "alegreya-sans"
+url = "app/static/AlegreyaSans-700.woff2"
+weight = "700"

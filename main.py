@@ -56,11 +56,9 @@ def report(grid: list[list[str]], side_to_move: str) -> int:
     if er.degraded:
         print(f"engine: {er.error}")
     elif not er.ok:
-        print(f"engine FAILED: {er.error}", file=sys.stderr)
-        return 5
+        print(f"no evaluation: {er.error}")
     else:
-        mate = f" mate {er.mate_in}" if er.mate_in else ""
-        print(f"eval: {er.score_cp}cp{mate} best={er.best_move} pv={' '.join(er.pv[:5])}")
+        print(f"eval: {er.verdict}, best move {er.pv_san[0]}, then {' '.join(er.pv_san[1:5])}")
     return 0
 
 

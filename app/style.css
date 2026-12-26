@@ -1,0 +1,47 @@
+/* Only what .streamlit/config.toml can't set. st-key-... are the names given in streamlit_app.py. */
+.stApp { font-variant-numeric: lining-nums tabular-nums; }
+[data-testid="stHeader"] { display: none; } /* it would cover the "New picture" button */
+[data-testid="stMainBlockContainer"] { max-width: 1280px; padding: 28px 44px 44px; }
+h1 { font-size: 30px !important; padding: 0 !important; }
+.st-key-top { align-items: center; }
+
+/* Computer: picture and settings on the left, board on the right. Phone: picture, board, settings. */
+.st-key-desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  grid-template-rows: auto 1fr; gap: 26px 44px; margin-top: 12px; }
+.st-key-desk > :has(.st-key-board) { grid-column: 2; grid-row: 1 / 3; }
+.st-key-photo { background: #2f4b3f; padding: 16px; border-radius: 6px; gap: 10px; }
+.st-key-photo p { color: #dbe5dc; font-size: 17px; }
+.st-key-photo img { border-radius: 3px; }
+
+button[kind="primary"], [data-testid="stFileUploaderDropzone"] button {
+  background: #f4eadb; color: #2a1e17; border: 0; }
+button[kind="primary"]:hover, [data-testid="stFileUploaderDropzone"] button:hover { background: #e8d4b1; color: #2a1e17; }
+button[kind="primary"] p, [data-testid="stFileUploaderDropzone"] button p { font-weight: 700; }
+button[role="radio"][aria-checked="true"] { background: #e8d4b1 !important; color: #2a1e17 !important; }
+button[role="radio"][aria-checked="true"] p { font-weight: 700; }
+button:focus-visible { outline: 3px solid #fff !important; outline-offset: 2px; }
+
+.st-key-start { background: #2f4b3f; padding: 48px; border-radius: 6px; margin-top: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 48px; align-items: center; }
+.st-key-start h2 { font-size: 38px; line-height: 1.12; padding: 0 0 10px; text-wrap: balance; }
+.st-key-start [data-testid="stFileUploaderDropzone"] { display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px; min-height: 160px;
+  background: #263d33; border: 2px dashed #7f9a8a; }
+.st-key-start [data-testid="stFileUploaderDropzoneInstructions"] { margin: 0; width: auto; flex: none; color: #dbe5dc; }
+.st-key-start [data-testid="stButton"] button { background: transparent; border-color: #7f9a8a; }
+.st-key-start [data-testid="stButton"] button:hover { background: #263d33; }
+.st-key-cover { padding: 14px; background: #4a3527; border-radius: 8px; box-shadow: 0 18px 40px #0006; }
+
+@media (max-width: 700px) {
+  [data-testid="stMainBlockContainer"] { padding: 18px 14px 30px; }
+  h1 { font-size: 26px !important; }
+  .st-key-desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .st-key-desk > :has(.st-key-board) { grid-column: 1; grid-row: 2; }
+  .st-key-photo { padding: 10px; }
+  .st-key-start { padding: 24px 18px; }
+  .st-key-start h2 { font-size: 30px; }
+}
+@media (max-width: 900px) {
+  .st-key-start { grid-template-columns: minmax(0, 1fr); }
+  .st-key-start > :has(.st-key-cover) { display: none; }
+}

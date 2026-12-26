@@ -1,32 +1,39 @@
-"""Module 4 UI: upload -> the board found and cut out -> editable 8x8 grid ->
-final FEN + eval. Run: streamlit run app/streamlit_app.py"""
-import hashlib
+"""The app: a picture of a chessboard -> a board to check and correct -> FEN + evaluation.
+Run: streamlit run app/streamlit_app.py"""
+import logging
+import os
 import sys
 from pathlib import Path
 
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(150_000_000))  # read when cv2 loads
+import chess.svg
 import cv2
 import numpy as np
-import pandas as pd
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.debug.overlay import draw_checks, draw_grid
+from app.board_view import chess_board
+from app.position import corrected, describe, valid_picks
 from src.notation.engine import analyze
-from src.notation.fen import grid_to_fen, rotate_180, turn_upright
+from src.notation.fen import maybe_flip
 from src.read import NO_BOARD, PictureReader
 
-st.set_page_config(page_title="BoardScan", layout="wide")
-st.title("BoardScan — Picture → FEN → Eval")
+KINDS = {"Automatic": None, "Screen": False, "Real board": True}
+SIDES = {"White": "w", "Black": "b"}
+BELOW = ["White below", "Black below"]
+EXAMPLES = {"Try a photo": ROOT / "tests" / "pictures", "Try a screen picture": ROOT / "data" / "raw"}
+WOOD = {"square light": "#e8d4b1", "square dark": "#a87850"}
+SHOWN = 1000  # longest side of the picture on the page, in pixels
 
-KINDS = {"Find out for me": None, "Screen or print": False, "Real board": True}
-kind = st.radio("What kind of picture?", list(KINDS), horizontal=True)
-PIECES = {"empty": "·", "P": "♙ P", "N": "♘ N", "B": "♗ B", "R": "♖ R", "Q": "♕ Q", "K": "♔ K",
-          "p": "♟ p", "n": "♞ n", "b": "♝ b", "r": "♜ r", "q": "♛ q", "k": "♚ k"}
-uploaded = st.file_uploader("Board picture", type=["jpg", "jpeg", "png"])
-side = st.radio("Side to move", ["w", "b"], horizontal=True)
-force_flip = st.checkbox("Turn board around")
+st.set_page_config(page_title="BoardScan", layout="wide")
+st.html(f"<style>{(ROOT / 'app' / 'style.css').read_text()}</style>")
+state = st.session_state
+state.setdefault("picture", None)  # the picture file, as bytes
+state.setdefault("problem", "")    # why the last picture could not be used
+state.setdefault("uploads", 0)     # a new number gives an empty upload box
+
 
 @st.cache_resource
 def get_reader() -> PictureReader:
@@ -34,82 +41,146 @@ def get_reader() -> PictureReader:
     return PictureReader()
 
 
-def bgr_to_rgb(img):
-    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+class UnusablePicture(Exception):
+    """The message is for the person using the app"""
 
 
-if uploaded is not None:
-    data = np.frombuffer(uploaded.read(), np.uint8)
-    photo = cv2.imdecode(data, cv2.IMREAD_COLOR)
-    if photo is None:
-        st.error("Could not decode image.")
-        st.stop()
+def use_picture(data: bytes | None, problem: str = "") -> None:
+    state.update(picture=data, problem=problem, readings={}, fixes={}, below={}, done=0,
+                 uploads=state.uploads + 1)
+
+
+def read_picture(kind: str) -> dict:
+    """Read the picture once for each kind, not again after every click"""
+    if kind not in state.readings:
+        try:
+            photo = cv2.imdecode(np.frombuffer(state.picture, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error:  # an empty file, or far too many pixels
+            photo = None
+        if photo is None:
+            raise UnusablePicture("This file is not a picture the app can open.")
+        reading = get_reader().read(photo, standing=KINDS[kind])
+        if reading is None:
+            raise UnusablePicture(NO_BOARD)
+        state.readings[kind] = {"reading": reading, "shown": outlined(photo, reading.corners)}
+    return state.readings[kind]
+
+
+def try_to_read(kind: str) -> tuple[dict | None, str]:
+    """-> the reading, or None and the reason in words"""
     try:
         with st.spinner("Finding and reading the board…"):
-            reading = get_reader().read(photo, standing=KINDS[kind])
-    except Exception as e:
-        st.error(f"Could not read the picture: {e}")
-        st.stop()
-    if reading is None:
-        st.error(NO_BOARD)
-        st.stop()
-    outlined = photo.copy()
-    cv2.polylines(outlined, [np.int32(np.round(reading.corners))], True, (60, 200, 60),
-                  max(2, max(photo.shape) // 250), cv2.LINE_AA)
+            return read_picture(kind), ""
+    except UnusablePicture as error:
+        return None, str(error)
+    except Exception:
+        logging.getLogger("boardscan").exception("Reading the picture failed")
+        return None, "Something went wrong while reading the picture. The terminal shows the details."
 
-    c1, c2 = st.columns(2)
-    c1.image(bgr_to_rgb(outlined), caption="Your picture, with the board found in it", width="stretch")
-    to_check = int(reading.check.sum())
-    c2.image(bgr_to_rgb(draw_checks(draw_grid(reading.board), reading.grid, reading.check)),
-             caption="The board, cut out" + (". Orange: please check, the letter is what the app read"
-                                             if to_check else ""), width="stretch")
 
-    st.subheader("1. Check the position (double-click a square to change it)")
-    if to_check:
-        st.warning(f"Please check {to_check} square{'s' if to_check > 1 else ''}, marked orange in the "
-                   "picture above. The app isn't sure about them."
-                   + (" This picture is hard to read, so look at the other squares too."
-                      if reading.warnings else ""))
-    elif reading.warnings:
-        st.warning(reading.warnings[0])
-    else:
-        st.success("The app is sure about every square. It can still be wrong, so take a quick look.")
-    pred_grid = reading.grid
-    # Same rows and columns as in the picture above. Not a-h: Black may sit at the bottom.
-    columns = [f"column {c + 1}" for c in range(8)]
-    df = pd.DataFrame(pred_grid, columns=columns, index=[f"row {r + 1}" for r in range(8)])
-    pick = st.column_config.SelectboxColumn(options=list(PIECES), format_func=PIECES.get, required=True)
-    edited = st.data_editor(
-        df, width="stretch",
-        key=f"{hashlib.sha256(data).hexdigest()}-{kind}",  # another picture starts without old corrections
-        column_config={"_index": st.column_config.TextColumn("", disabled=True)} | {c: pick for c in columns})
-    # Auto-detect guesses first; the checkbox always turns whatever it chose.
-    grid, flipped, ambiguous = turn_upright(pred_grid, edited.to_numpy().tolist())
-    if force_flip:
-        grid = rotate_180(grid)
+def outlined(photo: np.ndarray, corners: np.ndarray) -> np.ndarray:
+    """The part of the picture around the board, with the board marked, turned the same way as
+    the board beside it"""
+    low, high = corners.min(0), corners.max(0)
+    around = 0.15 * (high - low).max()
+    x0, y0 = np.maximum(low - around, 0).astype(int)
+    x1, y1 = np.ceil(high + around).astype(int)
+    part = photo[y0:y1, x0:x1]
+    scale = min(1, SHOWN / max(part.shape))
+    small = cv2.resize(part, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    cv2.polylines(small, [np.int32(np.round((corners - (x0, y0)) * scale))], True, (44, 160, 245),
+                  max(2, max(small.shape) // 200), cv2.LINE_AA)
+    right = corners[1] - corners[0]  # along the board's top edge
+    quarter_turns = round(np.degrees(np.arctan2(right[1], right[0])) / 90)
+    return cv2.cvtColor(np.ascontiguousarray(np.rot90(small, quarter_turns)), cv2.COLOR_BGR2RGB)
 
-    st.subheader("2. FEN + evaluation")
-    fr = grid_to_fen(grid, side_to_move=side, auto_orient=False)
-    if not fr.ok:
-        st.error(f"Illegal position: {fr.error}")
-        st.stop()
-    if flipped and not force_flip:
-        st.info("Orientation auto-flipped (white mass on rank 1).")
-    if ambiguous and not force_flip:
-        st.warning("Orientation ambiguous — check it, and tick the turn-board box if needed.")
-    for w in fr.warnings:
-        st.warning(w)
-    st.code(fr.fen, language=None)  # code block ships a copy button
-    er = analyze(fr.fen)
-    if er.degraded:
-        st.info(er.error)
-    elif not er.ok:
-        st.error(er.error)
-    else:
-        mate = f" (mate in {er.mate_in})" if er.mate_in else ""
-        st.metric("Eval (White POV)", f"{er.score_cp} cp{mate}")
-        st.write(f"Best move: `{er.best_move}` — PV: `{' '.join(er.pv[:6])}`")
+
+def evaluate(fen: str):
+    """Good results are remembered, so changing back and forth is quick"""
+    known = state.setdefault("evaluations", {})
+    if fen not in known:
+        result = analyze(fen)
+        if not result.ok or result.degraded:
+            return result
+        known[fen] = result
+    return known[fen]
+
+
+def start_page() -> None:
+    with st.container(key="start"):
+        with st.container(key="words"):
+            st.header("Turn a picture of a chessboard into a position", anchor=False)
+            st.write("Use a photo of a real board or a screenshot. You get the position as a FEN, "
+                     "the text that chess programs read, and Stockfish's evaluation.")
+            if state.problem:
+                st.error(state.problem)
+            file = st.file_uploader("Your picture, with the whole board in it", type=["jpg", "jpeg", "png"],
+                                    key=f"upload-{state.uploads}")
+            with st.container(horizontal=True):
+                for label, folder in EXAMPLES.items():
+                    example = next(iter(sorted(folder.glob("*.jpg"))), None)
+                    if example and st.button(label):
+                        use_picture(example.read_bytes())
+                        st.rerun()
+        with st.container(key="cover"):  # only decoration, hidden on small screens
+            st.image(chess.svg.board(chess.Board(), coordinates=False, colors=WOOD), width="stretch")
+    if file is not None:
+        use_picture(file.getvalue())
+        st.rerun()
+
+
+def result_page() -> None:
+    # The settings stand below the board on a phone, but their values are needed first
+    kind = state.get("kind") or "Automatic"
+    found, problem = try_to_read(kind)
+    if found is None:
+        if not state.readings:
+            use_picture(None, problem)
+            st.rerun()
+        # Another kind did work: go back to it, with all its corrections
+        kind = state.kind = next(reversed(state.readings))
+        found = state.readings[kind]
+        st.error(problem)
+    name = f"{state.uploads}-{kind}"
+    reading, fixes = found["reading"], state.fixes.setdefault(kind, {})
+    _, flipped, unsure_direction = maybe_flip(reading.grid)
+
+    with st.container(key="desk"):
+        with st.container(key="photo"):
+            st.image(found["shown"], width="stretch")
+            st.write("Real board, found in your photo" if reading.standing
+                     else "Board from a screen or a page, found in your picture")
+        with st.container(key="settings"):
+            side = st.segmented_control("Who moves next?", list(SIDES), default="White", required=True,
+                                        key=f"side-{state.uploads}")
+            # Kept apart from the widget: Streamlit forgets a widget that isn't on the page
+            state.setdefault(f"below-{name}", state.below.get(kind, BELOW[flipped]))
+            below = st.segmented_control("Board direction", BELOW, required=True, key=f"below-{name}")
+            state.below[kind] = below
+            if unsure_direction:
+                st.write("The app can't tell for sure who sits below. Please check the direction.")
+            state.setdefault("kind", kind)
+            st.segmented_control("Kind of picture", list(KINDS), required=True, key="kind")
+        with st.container(key="board"):
+            grid = corrected(reading.grid, fixes)
+            check = [[bool(reading.check[r, c]) and (r, c) not in fixes for c in range(8)] for r in range(8)]
+            white_below = below == BELOW[0]
+            page = describe(grid, sum(map(sum, check)), int(reading.check.sum()), bool(reading.warnings),
+                            white_below, SIDES[side], evaluate)
+
+            def on_pick() -> None:
+                for number, square, piece in valid_picks(state[f"board-{name}"].pick):
+                    fixes[square] = piece
+                    state.done = max(state.done, number)
+
+            chess_board(grid, check, white_below, page, state.done, f"board-{name}", on_pick)
+
+
+with st.container(key="top", horizontal=True, horizontal_alignment="distribute"):
+    st.title("BoardScan", anchor=False)
+    if state.picture is not None:
+        st.button("New picture", type="primary", on_click=use_picture, args=(None,))
+if state.picture is None:
+    start_page()
 else:
-    st.info("Upload a picture of a chessboard to start. Nothing at hand? "
-            "Try one of the boards in `data/raw/`. Their positions are random, so the app "
-            "can't tell which side is White's: tick \"Turn board around\" if needed.")
+    result_page()
