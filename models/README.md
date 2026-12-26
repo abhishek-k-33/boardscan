@@ -30,8 +30,9 @@ python scripts/train_screenshots.py                       # --start <old last.pt
 
 ## How `board_finder.onnx` was trained
 
-In two rounds on a laptop CPU: 3,000 steps (45 minutes), then 1,000 more steps that added the
-3D pictures, because the finder took a wooden 3D board for a flat one. Three kinds of pictures:
+In three rounds on a laptop CPU: 3,000 steps, then 1,000 more that added the 3D pictures
+(the finder took a wooden 3D board for a flat one), then 2,000 more that added our own made-up
+chess sets (it failed on real boards it didn't know). Four kinds of pictures:
 
 - **Drawn web pages** and tilted "photos" of them (`src/finder/page.py`), with the piece
   artwork listed below.
@@ -40,9 +41,11 @@ In two rounds on a laptop CPU: 3,000 steps (45 minutes), then 1,000 more steps t
   [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The photos were
   changed for training: shrunk, turned, recoloured, some with another background. Because of
   that licence this model is shared under the same terms.
-- **400 3D pictures** (second round only) by Georg Wölflein and Ognjen Arandjelović,
+- **400 3D pictures** (from the second round on) by Georg Wölflein and Ognjen Arandjelović,
   [osf.io/xf3ka](https://osf.io/xf3ka/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
   changed in the same way. 88 others were kept out, to check the result.
+- **2,900 pictures of made-up chess sets** (third round), drawn by us, see below. 100 others
+  were kept out, to check the result.
 
 ```bash
 pip install -r requirements-train.txt
@@ -51,25 +54,47 @@ python scripts/shrink_photos.py     # says which files to download first (4.7 GB
 python scripts/prepare_rendered.py  # the 3D pictures; says which files to download first
 python scripts/train_finder.py --steps 3000
 python scripts/train_finder.py --start <last.pt of round 1> --steps 1000 --lr 1.5e-3
+python scripts/train_finder.py --start <last.pt of round 2> --steps 2000 --lr 1.5e-3
 python scripts/score_finder.py --val
 ```
 
-The script now always mixes in 3D pictures. Round 1 was trained before that, so this exact file
-can't be made again.
+The script now always mixes in all kinds of pictures. Rounds 1 and 2 were trained before that,
+so this exact file can't be made again.
 
 ## How `photo_reader.onnx` was trained
 
-3,000 steps on a laptop CPU (51 minutes). Each step looks at 8 photos and 16 squares from
-each. A quarter of the photos are the 3D pictures above, the rest are the 1,442 ChessReD
-training photos. The photos were changed for training: other light, other colours, some
-mirrored, corners moved a little.
+With **transfer learning**: it starts from MobileNetV3-Large, a small network that was already
+trained on more than a million everyday photos (ImageNet). The weights (`IMAGENET1K_V2`) come
+from [torchvision](https://github.com/pytorch/vision) (BSD 3-Clause). Only the last layers are
+new. Then we trained the whole network on chess pieces: 2,500 steps on a laptop CPU, about two
+hours, the ImageNet part at a lower learning speed.
+
+Each step looks at 8 photos and 16 squares from each: 60% of the photos show our made-up chess
+sets, 30% are the 1,442 ChessReD training photos, and 10% are the 3D pictures above. They were
+changed for training: other light, other colours, some mirrored, corners moved a little.
 
 ```bash
+# take torchvision from the same place as torch, or the two may not fit together
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-train.txt
 python scripts/shrink_photos.py
 python scripts/prepare_rendered.py
-python scripts/train_photos.py --steps 3000
+python scripts/train_photos.py --steps 2500 --lr 1.5e-3
 python scripts/score_photos.py --set val
+```
+
+## The made-up chess sets
+
+`scripts/draw_3d_boards.py` draws them with [Blender](https://www.blender.org/). Every picture
+has other pieces, another board, table, light and camera. The surfaces, the lights and one
+scanned chess set are from [Poly Haven](https://polyhaven.com/) (CC0). The pictures are not in
+this repo. To make them:
+
+```bash
+python scripts/draw_positions.py
+python scripts/get_3d_material.py
+# in an environment of its own, with Python 3.13 and: pip install bpy==5.3.1
+python scripts/draw_3d_boards.py --first 100 --count 3000
 ```
 
 ## Piece artwork used for training
