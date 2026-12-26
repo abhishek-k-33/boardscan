@@ -1,6 +1,5 @@
 """What the board on the page shows: the reading, the corrections and the evaluation"""
 import math
-import re
 
 from src.notation.engine import EngineResult, analyze
 from src.notation.fen import grid_to_fen, rotate_180
@@ -14,14 +13,22 @@ def corrected(read: list[list[str]], fixes: dict[tuple[int, int], str]) -> list[
     return [[fixes.get((r, c), piece) for c, piece in enumerate(row)] for r, row in enumerate(read)]
 
 
-def valid_pick(pick) -> tuple[tuple[int, int], str] | None:
-    """The square and piece that the browser sent, or None if it isn't one"""
-    try:
-        r, c, piece = pick["row"], pick["column"], pick["piece"]
-    except (TypeError, KeyError):
-        return None
-    on_board = all(type(n) is int and 0 <= n < 8 for n in (r, c))
-    return ((r, c), piece) if on_board and (piece == "empty" or piece in list("PNBRQKpnbrqk")) else None
+def valid_picks(sent) -> list[tuple[int, tuple[int, int], str]]:
+    """What the browser sent, as (id, square, piece). Anything that isn't a choice is left out."""
+    picks = []
+    for pick in sent if isinstance(sent, list) else []:
+        try:
+            number, r, c, piece = pick["id"], pick["row"], pick["column"], pick["piece"]
+        except (TypeError, KeyError):
+            continue
+        whole = all(type(n) is int for n in (number, r, c))
+        if whole and 0 <= r < 8 and 0 <= c < 8 and piece in ["empty", *"PNBRQKpnbrqk"]:
+            picks.append((number, (r, c), piece))
+    return picks
+
+
+def sentence(text: str) -> str:
+    return text[:1].upper() + text[1:] + ("" if text.endswith((".", "?", "!")) else ".")
 
 
 def white_share(result: EngineResult) -> float | None:
@@ -57,7 +64,7 @@ def describe(grid: list[list[str]], left: int, marked: int, hard: bool, white_be
     if not result.ok or result.degraded:
         headline, _, reason = result.error.partition(": ")
         return page | {"verdict": headline if reason else "No evaluation",
-                       "hint": re.sub("^.", lambda m: m[0].upper(), reason or result.error) + "."}
+                       "hint": sentence(reason or result.error)}
     return page | {"verdict": result.verdict, "share": white_share(result),
                    "best": result.pv_san[0] if result.pv_san else "",
                    "then": " ".join(result.pv_san[1:6])}

@@ -1,9 +1,11 @@
 """The app: a picture of a chessboard -> a board to check and correct -> FEN + evaluation.
 Run: streamlit run app/streamlit_app.py"""
-import hashlib
+import logging
+import os
 import sys
 from pathlib import Path
 
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(150_000_000))  # read when cv2 loads
 import chess.svg
 import cv2
 import numpy as np
@@ -13,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.board_view import chess_board
-from app.position import corrected, describe, valid_pick
+from app.position import corrected, describe, valid_picks
 from src.notation.engine import analyze
 from src.notation.fen import maybe_flip
 from src.read import NO_BOARD, PictureReader
@@ -39,21 +41,41 @@ def get_reader() -> PictureReader:
     return PictureReader()
 
 
+class UnusablePicture(Exception):
+    """The message is for the person using the app"""
+
+
 def use_picture(data: bytes | None, problem: str = "") -> None:
-    state.update(picture=data, problem=problem, readings={}, fixes={}, uploads=state.uploads + 1)
+    state.update(picture=data, problem=problem, readings={}, fixes={}, below={}, done=0,
+                 uploads=state.uploads + 1)
 
 
 def read_picture(kind: str) -> dict:
     """Read the picture once for each kind, not again after every click"""
     if kind not in state.readings:
-        photo = cv2.imdecode(np.frombuffer(state.picture, np.uint8), cv2.IMREAD_COLOR)
+        try:
+            photo = cv2.imdecode(np.frombuffer(state.picture, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error:  # an empty file, or far too many pixels
+            photo = None
         if photo is None:
-            raise ValueError("This file is not a picture the app can open.")
+            raise UnusablePicture("This file is not a picture the app can open.")
         reading = get_reader().read(photo, standing=KINDS[kind])
         if reading is None:
-            raise ValueError(NO_BOARD)
+            raise UnusablePicture(NO_BOARD)
         state.readings[kind] = {"reading": reading, "shown": outlined(photo, reading.corners)}
     return state.readings[kind]
+
+
+def try_to_read(kind: str) -> tuple[dict | None, str]:
+    """-> the reading, or None and the reason in words"""
+    try:
+        with st.spinner("Finding and reading the board…"):
+            return read_picture(kind), ""
+    except UnusablePicture as error:
+        return None, str(error)
+    except Exception:
+        logging.getLogger("boardscan").exception("Reading the picture failed")
+        return None, "Something went wrong while reading the picture. The terminal shows the details."
 
 
 def outlined(photo: np.ndarray, corners: np.ndarray) -> np.ndarray:
@@ -110,13 +132,16 @@ def start_page() -> None:
 def result_page() -> None:
     # The settings stand below the board on a phone, but their values are needed first
     kind = state.get("kind") or "Automatic"
-    name = f"{hashlib.sha256(state.picture).hexdigest()[:16]}-{state.uploads}-{kind}"
-    try:
-        with st.spinner("Finding and reading the board…"):
-            found = read_picture(kind)
-    except Exception as error:
-        use_picture(None, str(error))
-        st.rerun()
+    found, problem = try_to_read(kind)
+    if found is None:
+        if not state.readings:
+            use_picture(None, problem)
+            st.rerun()
+        # Another kind did work: go back to it, with all its corrections
+        kind = state.kind = next(reversed(state.readings))
+        found = state.readings[kind]
+        st.error(problem)
+    name = f"{state.uploads}-{kind}"
     reading, fixes = found["reading"], state.fixes.setdefault(kind, {})
     _, flipped, unsure_direction = maybe_flip(reading.grid)
 
@@ -127,12 +152,15 @@ def result_page() -> None:
                      else "Board from a screen or a page, found in your picture")
         with st.container(key="settings"):
             side = st.segmented_control("Who moves next?", list(SIDES), default="White", required=True,
-                                        key=f"side-{name}")
-            below = st.segmented_control("Board direction", BELOW, default=BELOW[flipped], required=True,
-                                         key=f"below-{name}")
+                                        key=f"side-{state.uploads}")
+            # Kept apart from the widget: Streamlit forgets a widget that isn't on the page
+            state.setdefault(f"below-{name}", state.below.get(kind, BELOW[flipped]))
+            below = st.segmented_control("Board direction", BELOW, required=True, key=f"below-{name}")
+            state.below[kind] = below
             if unsure_direction:
                 st.write("The app can't tell for sure who sits below. Please check the direction.")
-            st.segmented_control("Kind of picture", list(KINDS), default="Automatic", required=True, key="kind")
+            state.setdefault("kind", kind)
+            st.segmented_control("Kind of picture", list(KINDS), required=True, key="kind")
         with st.container(key="board"):
             grid = corrected(reading.grid, fixes)
             check = [[bool(reading.check[r, c]) and (r, c) not in fixes for c in range(8)] for r in range(8)]
@@ -141,10 +169,11 @@ def result_page() -> None:
                             white_below, SIDES[side], evaluate)
 
             def on_pick() -> None:
-                if pick := valid_pick(state[f"board-{name}"].pick):
-                    fixes[pick[0]] = pick[1]
+                for number, square, piece in valid_picks(state[f"board-{name}"].pick):
+                    fixes[square] = piece
+                    state.done = max(state.done, number)
 
-            chess_board(grid, check, white_below, page, f"board-{name}", on_pick)
+            chess_board(grid, check, white_below, page, state.done, f"board-{name}", on_pick)
 
 
 with st.container(key="top", horizontal=True, horizontal_alignment="distribute"):
