@@ -104,11 +104,10 @@ if uploaded is not None:
     if er.degraded:
         st.info(er.error)
     elif not er.ok:
-        st.error(er.error)
+        st.warning(er.error)
     else:
-        mate = f" (mate in {er.mate_in})" if er.mate_in else ""
-        st.metric("Eval (White POV)", f"{er.score_cp} cp{mate}")
-        st.write(f"Best move: `{er.best_move}` — PV: `{' '.join(er.pv[:6])}`")
+        st.metric("Stockfish says", er.verdict)
+        st.write(f"Best move: **{er.pv_san[0]}**, and then {' '.join(er.pv_san[1:6])}")
 else:
     st.info("Upload a picture of a chessboard to start. Nothing at hand? "
             "Try one of the boards in `data/raw/`. Their positions are random, so the app "

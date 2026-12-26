@@ -89,7 +89,10 @@ when a person corrects only the marked squares:
 - They are not equally easy: the best three were 100 of 100 boards, the worst (monarchy)
   54 of 100. Most mistakes mix up king and queen, or bishop and knight.
 - The 1,000 boards come from our own drawing program, so they test unknown *pieces*, not
-  real websites. It has not been measured on real website screenshots.
+  real websites.
+- **Real screenshots:** 11 of 11 from the Chess.com phone app were read completely right, six
+  seen from White's side and five from Black's. That is a small test: two games, one piece style
+  and one board colour. The pictures show other players' names, so they are not in this repo.
 - The 75 boards helped us find weak spots during training, so they are not a fully
   independent test.
 
