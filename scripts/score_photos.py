@@ -66,7 +66,7 @@ def report(name: str, photos: list[dict], load, reader: PictureReader, know_a8: 
             doubts += bool(app.warnings)
             turn = starts_at(app.corners, corners)  # the app turns the board when it guesses "White above"
             wrong = np.array(app.grid) != np.array(seen_from(turn, grid))
-            fixed += not (wrong & ~app.check).any()
+            fixed += not (wrong & ~app.check).any() and not (know_a8 and turn % 2)
             silent += wrong.any() and not app.check.any()
             marks.append(app.check.sum())
             upright += turn == (2 if maybe_flip(app.grid)[1] else 0)
@@ -78,7 +78,8 @@ def report(name: str, photos: list[dict], load, reader: PictureReader, know_a8: 
     print(f"board found with usable corners: {found}/{n}; seen as real pieces: {standing}/{n}; "
           f"app warns: {doubts}/{n}")
     print(f"squares marked to check: {np.mean(marks or [0]):.1f} per board; whole boards right when a "
-          f"person corrects only those: {fixed}/{n}; boards with a mistake but no mark: {silent}")
+          f"person corrects only those: {fixed}/{n}; boards with a mistake but no mark: {silent}"
+          + (f" ({n - len(marks)} boards not found)" if len(marks) < n else ""))
     if know_a8:
         print(f"read from the wrong side of the board (counted as all wrong): {sideways[0]} with exact "
               f"corners, {sideways[1]} whole app; White's side guessed right: {upright}/{n}")

@@ -1,7 +1,7 @@
 """Module 4 UI: upload -> the board found and cut out -> editable 8x8 grid ->
 final FEN + eval. Run: streamlit run app/streamlit_app.py"""
+import hashlib
 import sys
-import tempfile
 from pathlib import Path
 
 import cv2
@@ -14,9 +14,8 @@ sys.path.insert(0, str(ROOT))
 
 from src.debug.overlay import draw_checks, draw_grid
 from src.notation.engine import analyze
-from src.notation.fen import grid_to_fen, maybe_flip, rotate_180
+from src.notation.fen import grid_to_fen, rotate_180, turn_upright
 from src.read import NO_BOARD, PictureReader
-from src.squares.labels import CLASS_TO_IDX
 
 st.set_page_config(page_title="BoardScan", layout="wide")
 st.title("BoardScan — Picture → FEN → Eval")
@@ -76,28 +75,16 @@ if uploaded is not None:
     else:
         st.success("The app is sure about every square. It can still be wrong, so take a quick look.")
     pred_grid = reading.grid
-    files = [f"{chr(ord('a') + c)}" for c in range(8)]
-    # same rows and columns as in the picture above
-    df = pd.DataFrame(pred_grid, columns=files, index=[f"row {r + 1}" for r in range(8)])
+    # Same rows and columns as in the picture above. Not a-h: Black may sit at the bottom.
+    columns = [f"column {c + 1}" for c in range(8)]
+    df = pd.DataFrame(pred_grid, columns=columns, index=[f"row {r + 1}" for r in range(8)])
     pick = st.column_config.SelectboxColumn(options=list(PIECES), format_func=PIECES.get, required=True)
-    edited = st.data_editor(df, width="stretch", column_config={
-        "_index": st.column_config.TextColumn("", disabled=True)} | {f: pick for f in files})
-    # sanitise edits: unknown tokens revert to the prediction
-    grid = []
-    fixed = 0
-    for r in range(8):
-        row = []
-        for c in range(8):
-            cell = str(edited.iat[r, c]).strip()
-            if cell not in CLASS_TO_IDX:
-                cell = pred_grid[r][c]
-                fixed += 1
-            row.append(cell)
-        grid.append(row)
-    if fixed:
-        st.warning(f"{fixed} invalid cell(s) reverted to predictions.")
+    edited = st.data_editor(
+        df, width="stretch",
+        key=f"{hashlib.sha256(data).hexdigest()}-{kind}",  # another picture starts without old corrections
+        column_config={"_index": st.column_config.TextColumn("", disabled=True)} | {c: pick for c in columns})
     # Auto-detect guesses first; the checkbox always turns whatever it chose.
-    grid, flipped, ambiguous = maybe_flip(grid)
+    grid, flipped, ambiguous = turn_upright(pred_grid, edited.to_numpy().tolist())
     if force_flip:
         grid = rotate_180(grid)
 

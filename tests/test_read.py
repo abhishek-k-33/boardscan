@@ -145,3 +145,28 @@ def test_unsure_squares_are_marked_and_king_and_queen_go_together():
     assert np.argwhere(to_check(grid, sure)).tolist() == [[4, 4]]
     sure[7, 4] = 0.6  # the white king is doubtful: check the white queen too, not the black one
     assert np.argwhere(to_check(grid, sure)).tolist() == [[4, 4], [7, 3], [7, 4]]
+
+
+def test_the_mark_is_drawn_on_its_own_square():
+    from src.debug.overlay import draw_checks
+    board = np.zeros((config.WARP_SIZE, config.WARP_SIZE, 3), np.uint8)
+    check = np.zeros((8, 8), bool)
+    check[2, 5] = True
+    drawn = draw_checks(board, [["empty"] * 8 for _ in range(8)], check).any(2)
+    side = config.WARP_SIZE // 8
+    assert drawn[2 * side:3 * side, 5 * side:6 * side].any()
+    drawn[2 * side:3 * side, 5 * side:6 * side] = False
+    assert not drawn.any()
+
+
+def test_marks_turn_with_the_board_when_it_was_seen_from_the_side():
+    """Photo turned by a quarter: the same squares must be marked, seen from the same player"""
+    picture = cv2.imread(str(sorted((ROOT / "tests" / "pictures").glob("*.jpg"))[0]))
+    reader = PictureReader()
+    reading = reader.read(picture, standing=True)
+    sure = reader.standing_reader.read(picture, reader.finder.find_board(picture).corners)
+    assert sure.grid == reading.grid and np.array_equal(reading.check, to_check(sure.grid, sure.sure))
+    corners = np.roll(sure.corners, 1, axis=0)  # start at a side corner: the reader turns it back
+    again = reader.standing_reader.read(picture, corners)
+    assert np.allclose(again.corners, sure.corners) and again.grid == sure.grid
+    assert np.allclose(again.sure, sure.sure, atol=1e-3)

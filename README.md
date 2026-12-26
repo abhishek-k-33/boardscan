@@ -36,7 +36,8 @@ result: always answering "empty" already gets 82%.)
 | Another set, never trained on (Fenit, 226 photos) | exact corners given | 90.1% (77.9%) | 96 of 226 (33) |
 | | whole app | **89.6%** (8.7%) | **97 of 226** (7) |
 
-- This is the **second use** of both tests. "Before" is the first use. After it, we looked at 12
+- This is the **second use** of both tests, and the marks below were counted in a third run with the
+  same models. "Before" is the first use. After it, we looked at 12
   Fenit photos to see what went wrong, then trained on pictures of many made-up chess sets and
   started the reader from a network that already knew everyday photos (transfer learning).
   Fenit was never used for training or for choosing settings.
@@ -60,7 +61,9 @@ when a person corrects only the marked squares:
 - Every board with a mistake had at least one mark. But not every mistake is marked, so take a
   quick look at the other squares too.
 - The limit (less than 90% sure) was chosen on practice pictures, not on these photos.
-- On 200 practice screenshots, right boards went from 173 to 188. There the marks catch only
+- This assumes that the person corrects every marked square without a mistake.
+- On 200 practice screenshots, right boards went from 173 to 188 (measured once, without a script
+  in this repo). There the marks catch only
   about half of the mistakes: pieces that are missed completely are usually not marked.
 
 **Many different chess sets** (`python scripts/score_other_sets.py --get`)

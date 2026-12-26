@@ -72,6 +72,13 @@ def maybe_flip(grid: list[list[str]]) -> tuple[list[list[str]], bool, bool]:
     return grid, False, ambiguous
 
 
+def turn_upright(read: list[list[str]], corrected: list[list[str]]) -> tuple[list[list[str]], bool, bool]:
+    """Like maybe_flip() for a grid that a person corrected. The guess uses what was read
+    in the picture, so correcting a piece never turns the whole board around."""
+    _, flipped, ambiguous = maybe_flip(read)
+    return (rotate_180(corrected) if flipped else corrected), flipped, ambiguous
+
+
 def _king_errors(grid: list[list[str]]) -> tuple[str, list]:
     """Impossible king counts are errors; missing kings (e.g. empty-board
     calibration photos) are warnings only."""
