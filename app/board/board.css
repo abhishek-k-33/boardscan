@@ -1,0 +1,70 @@
+:host { --rail: #4a3527; --edge: #6d4d36; --maple: #e8d4b1; --oak: #a87850; --ivory: #f4eadb;
+  --soft: #cdbba4; --ink: #2a1e17; --doubt: #f5a02c; }
+* { box-sizing: border-box; margin: 0; }
+.root { max-width: 720px; color: var(--ivory); font: 400 18px/1.45 var(--st-font, sans-serif);
+  font-variant-numeric: lining-nums tabular-nums; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+h2, h3 { font: 700 27px/1.2 var(--st-heading-font, serif); text-wrap: balance; }
+
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 20px; flex-wrap: wrap; }
+.left { color: var(--doubt); font-weight: 700; white-space: nowrap; }
+.note { color: var(--soft); margin-top: 4px; }
+
+.frame { margin-top: 14px; padding: 14px 26px 32px 14px; display: grid; grid-template-columns: 24px 1fr;
+  gap: 26px; background: var(--rail); border: 1px solid var(--edge); border-radius: 8px; }
+.bar { position: relative; overflow: hidden; background: #1d1510; border-radius: 4px; }
+.bar i { position: absolute; inset: 0; background: var(--ivory); transform-origin: bottom;
+  transition: transform .5s ease-out; }
+.bar.turned i { transform-origin: top; }
+.bar.unknown { background: var(--edge); }
+.bar.unknown i { display: none; }
+
+.board { position: relative; aspect-ratio: 1; }
+.squares { display: grid; grid-template-columns: repeat(8, 1fr); height: 100%; }
+.row { display: contents; }
+.square { position: relative; aspect-ratio: 1; min-width: 0; display: grid; place-items: center; }
+.light { background: var(--maple); }
+.dark { background: var(--oak); }
+.square svg { width: 88%; height: 88%; display: block; }
+.square:hover::after { content: ""; position: absolute; inset: 0; background: #fff3; }
+.ask { box-shadow: inset 0 0 0 5px var(--doubt), inset 0 0 0 6px #2a1e1799; }
+.square:focus-visible { outline: 4px solid #fff; outline-offset: -4px; z-index: 2; }
+.open { box-shadow: inset 0 0 0 5px #fff, 0 0 0 3px var(--doubt); z-index: 2; }
+.rank, .file { position: absolute; color: var(--soft); font-size: 15px; line-height: 1; }
+.rank { left: -18px; transform: translateY(-50%); }
+.file { bottom: -22px; transform: translateX(-50%); }
+
+.picker { position: absolute; z-index: 5; width: 304px; max-width: 100%; padding: 14px; color: var(--ink);
+  background: var(--ivory); border-radius: 8px; box-shadow: 0 14px 34px #0009; }
+.picker p { font-weight: 700; margin-bottom: 8px; }
+.pieces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.pieces button { aspect-ratio: 1; min-width: 0; border-radius: 5px; background: #d9c29c; }
+.pieces button:hover { background: #c9ab7a; }
+.pieces svg { width: 100%; height: 100%; display: block; }
+.pieces .now { box-shadow: 0 0 0 3px var(--doubt); }
+.picker button:focus-visible { outline-color: var(--ink); }
+.last { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 14px; margin-top: 12px; }
+.last button { padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
+.last .yes { padding: 6px 14px; border-radius: 6px; background: var(--ink); color: var(--ivory);
+  font-weight: 700; text-decoration: none; }
+
+.result { margin-top: 22px; transition: opacity .2s; }
+.waiting .result { opacity: .45; }
+.result p { font-size: 19px; margin-top: 4px; }
+.soft { color: var(--soft); }
+.fen { margin-top: 16px; padding: 12px 12px 12px 18px; display: flex; justify-content: space-between;
+  align-items: center; gap: 16px; background: #281d17; border-radius: 6px; }
+.fen code { font: inherit; min-width: 0; overflow-wrap: anywhere; }
+.copy { flex: none; padding: 8px 16px; font-weight: 700; color: var(--ink); background: var(--ivory); border-radius: 6px; }
+.copy:hover { background: var(--maple); }
+
+@media (max-width: 700px) {
+  .frame { padding: 8px 8px 28px; grid-template-columns: 12px 1fr; gap: 18px; }
+  .rank { left: -13px; font-size: 13px; }
+  .ask { box-shadow: inset 0 0 0 3px var(--doubt), inset 0 0 0 4px #2a1e1799; }
+  .open { box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--doubt); }
+  .fen { flex-direction: column; align-items: stretch; padding: 14px; }
+  .copy { padding: 11px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

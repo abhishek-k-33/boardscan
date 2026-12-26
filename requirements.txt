@@ -6,6 +6,5 @@ torch>=2.3,<3
 onnxruntime>=1.20,<2
 chess>=2,<3
 streamlit>=1.69,<2
-pandas>=2.2
 pytest>=8
 matplotlib>=3.9  # only for scripts/make_diagrams.py
