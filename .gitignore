@@ -21,3 +21,6 @@ data/commons/
 data/othersets/
 data/blender/
 data/drawn3d/
+
+# Private beginner guide (kept locally, not published)
+MY_GUIDE.md
