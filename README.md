@@ -3,6 +3,8 @@
 BoardScan turns a picture of a chessboard into the position, and tells you who is winning. It reads
 screenshots, chess diagrams and photos of a real board.
 
+**[Try it online](https://boardscan.streamlit.app)**, nothing to install. If it is asleep, wake it with the button and wait a moment.
+
 ![The app: a photo of a chessboard on the left, the position it read on the right with two squares marked in orange](docs/app.png)
 
 1. Give it a picture.
@@ -26,7 +28,7 @@ screenshots, chess diagrams and photos of a real board.
 
 All tests, how they were done and their weak spots are in [docs/RESULTS.md](docs/RESULTS.md).
 
-## Try it
+## Run it on your computer
 
 You need Python 3.11 or newer. [Stockfish](https://stockfishchess.org/download/) is optional: without it you get
 the position but no evaluation.
