@@ -2,4 +2,4 @@
 resvg-py>=0.6
 onnx>=1.17
 onnxscript>=0.5
-torchvision>=0.18  # the photo reader starts from its MobileNetV3
+torchvision>=0.18  # the photo reader starts from its MobileNetV3; take it from the same place as torch

@@ -23,7 +23,8 @@ from torch.utils.data import DataLoader, Dataset
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import config
-from src.photos.data import DRAWN_KEPT_OUT, drawn_list, load_photo, photo_list, rendered_list, true_grid
+from src.photos.data import (DRAWN_KEPT_OUT, drawn_for_training, drawn_list, load_photo, photo_list,
+                             rendered_list, true_grid)
 from src.photos.model import PieceNet
 from src.photos.pieces import HEIGHT, WIDTH, cut_piece, piece_views
 from src.photos.reader import PhotoReader
@@ -41,7 +42,7 @@ class Squares(Dataset):
 
     def __init__(self, first: int, count: int):
         self.first, self.count = first, count
-        self.sources = drawn_list()[DRAWN_KEPT_OUT:], rendered_list(), photo_list("train")
+        self.sources = drawn_for_training(), rendered_list(), photo_list("train")
 
     def __len__(self) -> int:
         return self.count

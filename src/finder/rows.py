@@ -7,7 +7,7 @@ slant, and the board whose 49 inner crossings match the picture best wins.
 import cv2
 import numpy as np
 
-from src.finder.geometry import clockwise, flatten, move, unit_board
+from src.finder.geometry import clockwise, flatten, has_room, move, unit_board
 from src.finder.snap import snap
 
 SQUARE = 20                      # pixels per square while measuring
@@ -17,6 +17,7 @@ LOOSE, STRICT = 0.25, 0.08       # how far off a crossing may be, in squares
 STEPS = np.arange(-1.5, 1.51, 0.5)  # how far each end of a side may move, in squares
 GOOD_ENOUGH = 0.7                # so many crossings match: don't look any further
 CLEARLY = 0.10                   # another board has to match this much better
+SQUARES_MATCH = 0.55             # less than this is not a chessboard; right boards had 0.56 or more
 FARTHER_COSTS = 0.01             # per square moved: with equal matches stay near the network
 
 _side = np.sign(np.arange(-ARM, ARM + 1)).astype(np.float32)
@@ -67,7 +68,9 @@ def _moved(quads: np.ndarray) -> np.ndarray:
 
 
 def crossing_score(image: np.ndarray, corners: np.ndarray) -> float:
-    """How well the 49 crossings of this board match the picture, 0..1."""
+    """How well the 49 crossings of this board match the picture, 0..1. 0 = can't tell."""
+    if not has_room(corners, ROOM):
+        return 0.0
     _, match = _match(image, np.float32(corners))
     return float(_score(_widen(match, STRICT), unit_board()[None].astype(np.float64))[0])
 
@@ -76,11 +79,11 @@ def snap_rows(image: np.ndarray, corners: np.ndarray) -> np.ndarray:
     """snap(), and when another choice of rows matches the picture clearly better: that one"""
     best = snap(image, corners)
     score = crossing_score(image, best)
-    if score >= GOOD_ENOUGH:
+    if score >= GOOD_ENOUGH or not has_room(clockwise(corners), ROOM):
         return best
     for guess in right_rows(image, corners):
         other = snap(image, guess)
-        if (points := crossing_score(image, other)) > score + CLEARLY:
+        if (points := crossing_score(image, other)) > max(score + CLEARLY, SQUARES_MATCH):
             best, score = other, points
     return best
 

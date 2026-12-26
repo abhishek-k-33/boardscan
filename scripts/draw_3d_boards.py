@@ -4,7 +4,9 @@ pieces, another table or floor, other light and another camera. Only for trainin
 Runs in its own environment with `pip install bpy==5.3.1` (Python 3.13), not in the project's.
 First run scripts/get_3d_material.py and scripts/draw_positions.py.
 
-    <blender env>/bin/python scripts/draw_3d_boards.py --first 0 --count 100
+    <blender env>/bin/python scripts/draw_3d_boards.py --first 100 --count 3000
+
+The first 100 of these are kept for checking, the rest is for training.
 """
 import argparse
 import json

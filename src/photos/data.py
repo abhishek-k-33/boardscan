@@ -28,7 +28,13 @@ def rendered_list() -> list[dict]:
     return [p | {"path": str(config.RENDERED_DIR / "small" / f"{p['id']}.jpg")} for p in listed]
 
 
-DRAWN_KEPT_OUT = 100  # the first ones, to check on made-up sets not trained on
+DRAWN_KEPT_OUT = 100  # the first ones, to check on made-up pictures not trained on (the same kinds of pieces)
+
+
+def drawn_for_training() -> list[dict]:
+    if not (found := drawn_list()[DRAWN_KEPT_OUT:]):
+        raise FileNotFoundError("no made-up chess sets to train on: run scripts/draw_3d_boards.py first")
+    return found
 
 
 def drawn_list() -> list[dict]:

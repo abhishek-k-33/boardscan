@@ -9,7 +9,7 @@ import onnxruntime
 
 import config
 from src.finder.geometry import clockwise, move
-from src.finder.rows import crossing_score, snap_rows
+from src.finder.rows import SQUARES_MATCH, crossing_score, snap_rows
 
 SIZE, CELL = config.FINDER_INPUT_SIZE, config.FINDER_CELL
 FIRST_MARGIN, SECOND_MARGIN = 0.04, 0.14  # empty space left around the picture / the board
@@ -18,7 +18,7 @@ MAX_PEAKS = 8
 # or more), or it is half sure and the squares match a chessboard. The second helps with
 # unknown chess sets. Chosen on TUNE styles, validation photos and made-up sets.
 SURE_ENOUGH = 0.78
-HALF_SURE, SQUARES_MATCH = 0.5, 0.55
+HALF_SURE = 0.5
 
 
 def view(image: np.ndarray, matrix: np.ndarray, size: int = SIZE) -> np.ndarray:
@@ -122,9 +122,10 @@ class BoardFinder:
 
     def find_board(self, image: np.ndarray) -> Found | None:
         """find(), but None when it probably isn't a chessboard"""
-        found = self.find(image)
+        found = self.find(image, exact=False)
         if found.corners is None or found.sure < HALF_SURE:
             return None
+        found.corners = snap_rows(image, found.corners)
         if found.sure < SURE_ENOUGH and crossing_score(image, found.corners) < SQUARES_MATCH:
             return None
         return found

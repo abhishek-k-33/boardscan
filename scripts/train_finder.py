@@ -28,7 +28,7 @@ from src.finder.finder import FIRST_MARGIN, BoardFinder, square_view, view
 from src.finder.geometry import OK_PHOTO, OK_SCREEN, corner_error, move, unit_board
 from src.finder.model import FinderNet
 from src.finder.page import draw_page, photograph
-from src.photos.data import (DRAWN_KEPT_OUT, RENDERED_KEPT_OUT, drawn_list, load_photo, photo_list,
+from src.photos.data import (DRAWN_KEPT_OUT, RENDERED_KEPT_OUT, drawn_for_training, drawn_list, load_photo, photo_list,
                              rendered_list)
 from src.photos.vary import new_background, new_colours
 from src.screenshots.draw import game_position, load_art, random_position
@@ -79,7 +79,7 @@ class Views(Dataset):
     def __init__(self, first: int, count: int):
         self.first, self.count = first, count
         self.art, self.photos = load_art(TRAIN), photo_list("train")
-        self.rendered, self.made_up = rendered_list()[RENDERED_KEPT_OUT:], drawn_list()[DRAWN_KEPT_OUT:]
+        self.rendered, self.made_up = rendered_list()[RENDERED_KEPT_OUT:], drawn_for_training()
 
     def __len__(self) -> int:
         return self.count

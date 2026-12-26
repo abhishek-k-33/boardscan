@@ -27,6 +27,8 @@ def ask(path: str) -> dict:
 
 
 def save(path: Path, url: str) -> None:
+    if config.BLENDER_DIR.resolve() not in path.resolve().parents or not url.startswith("https://"):
+        raise ValueError(f"strange file or address: {path} {url}")
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(get(url))
@@ -46,13 +48,10 @@ def main() -> int:
         if colour and "jpg" in colour["1k"]:
             save(out / "surface" / f"{name}.jpg", colour["1k"]["jpg"]["url"])
     chess = ask("files/chess_set")["gltf"]["1k"]["gltf"]
-    folder = (out / "chess_set").resolve()
+    folder = out / "chess_set"
     save(folder / "chess_set.gltf", chess["url"])
     for name, part in chess["include"].items():
-        path = (folder / name).resolve()
-        if folder not in path.parents:
-            raise ValueError(f"strange file name: {name}")
-        save(path, part["url"])
+        save(folder / name, part["url"])
     print(f"everything is in {out}")
     return 0
 
