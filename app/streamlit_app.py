@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(150_000_000))  # read when cv2 loads
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(64_000_000))  # read when cv2 loads
 import chess.svg
 import cv2
 import numpy as np
@@ -116,6 +116,7 @@ def start_page() -> None:
                 st.error(state.problem)
             file = st.file_uploader("Your picture, with the whole board in it", type=["jpg", "jpeg", "png"],
                                     key=f"upload-{state.uploads}")
+            st.caption("Your picture is only used to read the board. The app doesn't save it.")
             with st.container(horizontal=True):
                 for label, folder in EXAMPLES.items():
                     example = next(iter(sorted(folder.glob("*.jpg"))), None)
